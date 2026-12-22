@@ -8,3 +8,5 @@ datasets/
 config/active.json
 models/
 baselines/
+worlds/
+config/layout_seed*.json

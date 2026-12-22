@@ -6,6 +6,9 @@
 #   HEADLESS=1 bash scripts/run_sim.sh               # Gazebo 창 없이 실행
 #   GT=0 bash scripts/run_sim.sh                     # 정답 센서 없이 실행
 #   OBJECTS=config/objects_b.json bash scripts/run_sim.sh   # 다른 물체 배치(평가용)
+#   ENV=dusk bash scripts/run_sim.sh                 # 환경 프리셋 (day overcast dusk night desert snow sea)
+#   SEED=3 bash scripts/run_sim.sh                   # 물체 배치를 무작위로 (숫자가 같으면 같은 배치)
+#   SEED=3 VEHICLES=6 PEOPLE=3 BUILDINGS=8 bash scripts/run_sim.sh
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -42,13 +45,22 @@ if [ "$WORLD" = "atr_test" ] || [ ! -f "$WORLD_FILE" ]; then
   # 이번 실행에 쓴 배치를 active.json 으로 남겨, 탐지·채점 쪽이 같은 라벨 정보를 읽게 한다
   OBJECTS_FILE="${OBJECTS:-$REPO_DIR/config/objects.json}"
   case "$OBJECTS_FILE" in /*) ;; *) OBJECTS_FILE="$REPO_DIR/$OBJECTS_FILE" ;; esac
+  if [ -n "${SEED:-}" ]; then
+    # 기준 배치의 모델들을 재료로, 비행 경로를 피해 무작위로 다시 놓는다
+    LAYOUT_ARGS=(--seed "$SEED" --base "$OBJECTS_FILE" --buildings "${BUILDINGS:-4}")
+    [ -n "${VEHICLES:-}" ] && LAYOUT_ARGS+=(--vehicles "$VEHICLES")
+    [ -n "${PEOPLE:-}" ] && LAYOUT_ARGS+=(--people "$PEOPLE")
+    python3 "$REPO_DIR/scripts/make_layout.py" "${LAYOUT_ARGS[@]}"
+    OBJECTS_FILE="$REPO_DIR/config/layout_seed$SEED.json"
+  fi
   if [ ! -f "$OBJECTS_FILE" ]; then
     echo "물체 배치 파일이 없습니다: $OBJECTS_FILE" >&2
     exit 1
   fi
   cp "$OBJECTS_FILE" "$REPO_DIR/config/active.json"
   echo "물체 배치: $OBJECTS_FILE"
-  python3 "$REPO_DIR/scripts/make_world.py" --px4-dir "$PX4_DIR" --name "$WORLD" --config "$REPO_DIR/config/active.json"
+  python3 "$REPO_DIR/scripts/make_world.py" --px4-dir "$PX4_DIR" --name "$WORLD" --config "$REPO_DIR/config/active.json" \
+    --env "${ENV:-default}"
 fi
 
 # 정답 센서: 탐지 결과 채점용. 문제가 생기면 GT=0 으로 끄고 실행

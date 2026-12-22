@@ -1,0 +1,21 @@
+{
+  "_설명": "하늘 감시 월드. 지상 카메라가 원점에서 +X 쪽 하늘을 올려다본다. targets 는 정해진 원을 따라 도는 표적이다(center 는 원의 중심 [x, y], 단위 m). model 은 PX4 기체 모델 이름, group 은 정답 분류, scale 은 크기 배율(1 = 원래 크기, 날개폭 1~2m 급). label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함). distractors 는 정답에 넣지 않는 방해 물체다.",
+  "camera": {"height_m": 1.5, "pitch_up_deg": 18, "yaw_deg": 0, "hfov_rad": 1.2, "width": 1280, "height": 960, "rate": 30, "truth_rate": 10},
+  "groups": {
+    "fixed_wing": ["fixed_wing", "airplane"],
+    "multirotor": ["multirotor", "drone"],
+    "vtol": ["vtol"]
+  },
+  "targets": [
+    {"name": "quad_near",   "model": "x500",          "group": "multirotor", "label": 31, "scale": 1.0, "center": [22, 0],    "radius": 8,  "altitude": 9,  "speed": 3,  "start_deg": 180},
+    {"name": "quad_far",    "model": "x500",          "group": "multirotor", "label": 32, "scale": 1.5, "center": [70, -15],  "radius": 25, "altitude": 30, "speed": 6,  "start_deg": 90,  "clockwise": true},
+    {"name": "plane_low",   "model": "rc_cessna",     "group": "fixed_wing", "label": 41, "scale": 2.0, "center": [60, 10],   "radius": 35, "altitude": 22, "speed": 14, "start_deg": 200},
+    {"name": "plane_high",  "model": "advanced_plane", "group": "fixed_wing", "label": 42, "scale": 3.0, "center": [120, 0],   "radius": 60, "altitude": 60, "speed": 18, "start_deg": 30,  "clockwise": true},
+    {"name": "vtol_mid",    "model": "standard_vtol", "group": "vtol",       "label": 51, "scale": 1.5, "center": [50, -8],   "radius": 28, "altitude": 18, "speed": 10, "start_deg": 300},
+    {"name": "tilt_far",    "model": "tiltrotor",     "group": "vtol",       "label": 52, "scale": 2.5, "center": [100, 20],  "radius": 45, "altitude": 45, "speed": 15, "start_deg": 120, "clockwise": true}
+  ],
+  "distractors": [
+    {"name": "balloon", "shape": "sphere", "size": 0.6, "color": [0.85, 0.15, 0.15], "center": [45, 12], "radius": 6, "altitude": 26, "speed": 0.8}
+  ],
+  "buildings": {"seed": 7, "count": 12, "min_distance": 220, "max_distance": 520, "spread_deg": 55, "min_height": 8, "max_height": 45}
+}

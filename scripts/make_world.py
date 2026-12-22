@@ -8,13 +8,20 @@ PX4 버전마다 default.sdf 내용이 조금씩 달라서, 월드 파일을 통
 사용 예:
   python3 scripts/make_world.py                 # ~/PX4-Autopilot 에 atr_test 월드 생성
   python3 scripts/make_world.py --no-fuel       # 인터넷 모델 없이 도형만 배치
+  python3 scripts/make_world.py --env dusk      # 해질녘 조명 (config/environments.json 의 프리셋)
+
+물체 항목에 model 대신 shape(box/cylinder) 과 size, color 를 주면 인터넷 모델 없이 도형으로 놓는다 (건물 등).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import environment  # noqa: E402
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "objects.json"
 
@@ -45,6 +52,9 @@ def fuel_xml(config: dict) -> str:
                 '\n      <plugin filename="gz-sim-label-system" name="gz::sim::systems::Label">'
                 f"\n        <label>{label}</label>\n      </plugin>"
             )
+        if obj.get("shape"):
+            parts.append(shape_xml(obj, label_xml))
+            continue
         parts.append(
             f"""    <include>
       <name>{obj['name']}</name>
@@ -54,6 +64,29 @@ def fuel_xml(config: dict) -> str:
     </include>"""
         )
     return "\n".join(parts)
+
+
+def shape_xml(obj: dict, label_xml: str = "") -> str:
+    """도형으로 된 물체 (건물, 장애물). size: box 는 [가로, 세로, 높이], cylinder 는 [반지름, 높이]."""
+    size = obj["size"]
+    if obj["shape"] == "box":
+        geom = f"<box><size>{size[0]} {size[1]} {size[2]}</size></box>"
+    elif obj["shape"] == "cylinder":
+        geom = f"<cylinder><radius>{size[0]}</radius><length>{size[1]}</length></cylinder>"
+    else:
+        raise SystemExit(f"shape 은 box 또는 cylinder 여야 합니다: {obj['name']}")
+    color = " ".join(str(v) for v in obj.get("color", [0.6, 0.6, 0.6])) + " 1"
+    return f"""    <model name="{obj['name']}">
+      <static>true</static>
+      <pose>{obj['pose']}</pose>
+      <link name="link">
+        <collision name="collision"><geometry>{geom}</geometry></collision>
+        <visual name="visual">
+          <geometry>{geom}</geometry>
+          <material><ambient>{color}</ambient><diffuse>{color}</diffuse></material>
+        </visual>
+      </link>{label_xml}
+    </model>"""
 
 
 def primitive_xml() -> str:
@@ -86,6 +119,8 @@ def main() -> None:
     ap.add_argument("--name", default="atr_test", help="새 월드 이름")
     ap.add_argument("--config", default=str(CONFIG), help="물체 목록 파일")
     ap.add_argument("--no-fuel", action="store_true", help="인터넷 모델 대신 단순 도형 배치")
+    ap.add_argument("--env", default="default",
+                    help=f"환경 프리셋: default(PX4 기본 그대로), {', '.join(environment.names())}")
     args = ap.parse_args()
 
     if args.name == "default":
@@ -101,6 +136,9 @@ def main() -> None:
         raise SystemExit("default.sdf 형식이 예상과 다릅니다. 파일을 열어 <world name=...> 를 확인하세요.")
 
     text = text.replace('<world name="default">', f'<world name="{args.name}">', 1)
+    text, missed = environment.apply(text, environment.load(args.env))
+    if missed:
+        print(f"[주의] 환경 프리셋에서 적용하지 못한 항목: {', '.join(missed)} (PX4 기본 월드의 형식이 예상과 다름)")
     if args.no_fuel:
         body = primitive_xml()
     else:
@@ -111,7 +149,7 @@ def main() -> None:
     dst = worlds / f"{args.name}.sdf"
     dst.write_text(text, encoding="utf-8")
     kind = "단순 도형" if args.no_fuel else "Fuel 모델(첫 실행 시 인터넷에서 내려받음)"
-    print(f"월드 생성: {dst}\n배치: {kind}")
+    print(f"월드 생성: {dst}\n배치: {kind}\n환경: {args.env}")
 
 
 if __name__ == "__main__":

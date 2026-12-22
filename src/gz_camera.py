@@ -184,6 +184,27 @@ class GtBoxes:
         dt = abs(stamp - sim_t)
         return (boxes if dt <= tolerance else None), dt
 
+    def latest(self) -> float | None:
+        """가장 최근에 받은 정답의 시각."""
+        with self._lock:
+            return self._items[-1][0] if self._items else None
+
+    def wait_nearest(self, sim_t: float, tolerance: float, max_wait: float):
+        """nearest 와 같되, 정답이 아직 그 시각까지 도착하지 않았으면 잠깐 기다린다.
+
+        정답 센서는 카메라 영상보다 늦게 도착한다 (같은 장면을 한 번 더 그려야 해서). 느린 PC 일수록 차이가 크다.
+        정답이 이미 그 시각을 지나갔는데 맞는 것이 없으면, 그 프레임에는 정답이 없는 것이므로 기다리지 않는다.
+        """
+        deadline = time.time() + max_wait
+        while True:
+            boxes, dt = self.nearest(sim_t, tolerance)
+            if boxes is not None or time.time() >= deadline:
+                return boxes, dt
+            newest = self.latest()
+            if newest is not None and newest >= sim_t + tolerance:
+                return boxes, dt
+            time.sleep(0.01)
+
 
 def run_and_exit(main) -> None:
     """main() 을 실행한 뒤 프로세스를 즉시 끝낸다.

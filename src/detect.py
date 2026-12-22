@@ -166,6 +166,10 @@ def main() -> None:
     ap.add_argument("--iou", type=float, default=0.3, help="탐지와 정답을 같은 물체로 볼 최소 겹침 비율")
     ap.add_argument("--truth-tolerance", type=float, default=0.02,
                     help="영상과 정답의 시각 차이 허용치(초). 넘는 프레임은 채점하지 않음")
+    ap.add_argument("--truth-wait", type=float, default=0.5,
+                    help="정답이 영상보다 늦게 도착할 때 기다려 줄 최대 시간(실제 초). 0=기다리지 않음")
+    ap.add_argument("--duration", type=float, default=0.0,
+                    help="이만큼(시뮬 초) 지나면 스스로 종료. 0=끄지 않음 (Ctrl+C 또는 --fly 가 끝날 때까지)")
     ap.add_argument("--sample-interval", type=float, default=5.0, help="미탐·오탐 이미지 저장 간격(초)")
     ap.add_argument("--fly", nargs="?", const="config/route.json", metavar="ROUTE",
                     help="자동 비행(scripts/fly_route.py)을 함께 시작하고 비행이 끝나면 종료")
@@ -243,6 +247,7 @@ def main() -> None:
     min_period = 1.0 / args.max_fps if args.max_fps > 0 and not args.source else 0.0
     count = 0
     processed = 0  # 실제로 탐지를 돌린 프레임 순번 (추적 깜빡임을 셀 때 쓴다)
+    first_t = None  # 첫 프레임의 시뮬 시각 (--duration 계산용)
 
     def env_report(windows: list[dict], drift_log) -> None:
         """환경 판정 구간을 기록하고, 주의·경고면 화면에 알린다."""
@@ -331,7 +336,10 @@ def main() -> None:
                 if truth_src is not None:
                     # 드론이 움직이거나 도는 중에는 0.03초 차이로도 박스가 어긋난다.
                     # 시각이 거의 일치하는 프레임만 채점하고, 나머지는 탐지·이벤트에만 쓴다.
-                    gt, gt_dt = truth_src.nearest(sim_t, args.truth_tolerance)
+                    if args.truth_wait > 0 and hasattr(truth_src, "wait_nearest"):
+                        gt, gt_dt = truth_src.wait_nearest(sim_t, args.truth_tolerance, args.truth_wait)
+                    else:
+                        gt, gt_dt = truth_src.nearest(sim_t, args.truth_tolerance)
                     if gt is None:
                         truth_missing += 1
                     else:
@@ -393,6 +401,12 @@ def main() -> None:
                     cv2.imshow("detections (q: quit)", view)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
+
+                if first_t is None:
+                    first_t = sim_t
+                if args.duration > 0 and sim_t - first_t >= args.duration:
+                    print(f"{args.duration:.0f}초가 지나 탐지를 종료합니다")
+                    break
 
                 if flight is not None and flight.poll() is not None:
                     if flight.returncode != 0:

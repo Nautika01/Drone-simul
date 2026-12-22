@@ -1,0 +1,255 @@
+"""월드 생성 도구 테스트 (Gazebo 없이 실행): 표적 기체, 환경 프리셋, 하늘 감시 월드, 무작위 배치.
+
+실행:  python3 -m unittest discover tests -v
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+import tempfile
+import unittest
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "scripts"))
+
+import aircraft  # noqa: E402
+import environment  # noqa: E402
+import make_layout  # noqa: E402
+import make_sky_world  # noqa: E402
+import make_world  # noqa: E402
+
+PLANE = """<?xml version="1.0"?><sdf version="1.9"><model name="plane">
+  <include merge="true"><uri>model://wing</uri><pose>1 0 0 0 0 0</pose></include>
+  <link name="base_link"><pose>0 0 0.5 0 0 0</pose>
+    <visual name="body"><pose>0.2 0 0 0 0 0</pose><geometry><box><size>1 0.2 0.2</size></box></geometry>
+      <material><script><uri>file://old.material</uri></script><diffuse>1 0 0 1</diffuse></material></visual>
+    <collision name="c"><geometry><box><size>1 1 1</size></box></geometry></collision>
+  </link>
+  <joint name="hinge" type="revolute"><pose relative_to="base_link">0 1 0 0 0 0</pose><parent>base_link</parent><child>flap</child></joint>
+  <link name="flap"><pose relative_to="hinge">0 0 0 0 0 1.5707963</pose>
+    <visual name="flap"><pose>0.1 0 0 0 0 0</pose><geometry><mesh><uri>model://plane/meshes/flap.dae</uri></mesh></geometry></visual></link>
+  <plugin filename="motor" name="motor"/>
+</model></sdf>"""
+WING = """<?xml version="1.0"?><sdf version="1.9"><model name="wing">
+  <link name="wing"><visual name="w"><geometry><box><size>0.3 2 0.05</size></box></geometry></visual></link>
+</model></sdf>"""
+
+
+def fake_models(root: Path) -> Path:
+    for name, text in (("plane", PLANE), ("wing", WING), ("x500", WING), ("rc_cessna", PLANE), ("advanced_plane", PLANE),
+                       ("standard_vtol", PLANE), ("tiltrotor", PLANE)):
+        (root / name).mkdir(parents=True, exist_ok=True)
+        (root / name / "model.sdf").write_text(text, encoding="utf-8")
+    return root
+
+
+class Aircraft(unittest.TestCase):
+    def test_pose_math_round_trip(self):
+        for rpy in ((0.3, -0.5, 1.2), (0, 0, 3.0), (-1.0, 0.4, -2.0)):
+            back = aircraft.to_rpy(aircraft.rotation(*rpy))
+            for a, b in zip(rpy, back):
+                self.assertAlmostEqual(a, b, places=6)
+        # 북쪽을 보는(90도 돈) 틀 안에서 앞으로 1m 는 바깥에서 y 로 1m
+        pos, _ = aircraft.compose(aircraft.parse_pose("0 0 0 0 0 1.5707963"), aircraft.parse_pose("1 0 0 0 0 0"))
+        self.assertAlmostEqual(pos[0], 0, places=5)
+        self.assertAlmostEqual(pos[1], 1, places=5)
+
+    def test_collects_only_visuals_with_resolved_poses(self):
+        with tempfile.TemporaryDirectory() as d:
+            visuals = aircraft.collect_visuals(fake_models(Path(d)), "plane")
+        self.assertEqual(len(visuals), 3)                       # 포함된 날개 1 + 몸통 1 + 플랩 1 (충돌체·플러그인 제외)
+        wing, body, flap = visuals
+        self.assertEqual([round(v, 3) for v in wing["pose"][0]], [1, 0, 0])           # include 의 pose
+        self.assertEqual([round(v, 3) for v in body["pose"][0]], [0.2, 0, 0.5])       # 링크 + 비주얼
+        # 플랩: 몸통(0,0,0.5) -> 관절(+y 1m) -> 90도 돌아간 링크 -> 비주얼 0.1m 앞 = y 로 0.1m 더
+        self.assertEqual([round(v, 3) for v in flap["pose"][0]], [0, 1.1, 0.5])
+        self.assertIsNone(body["material"].find("script"))      # 옛 재질 스크립트는 뺀다
+        self.assertIsNotNone(body["material"].find("diffuse"))
+
+    def test_flying_model_is_valid_and_scaled(self):
+        with tempfile.TemporaryDirectory() as d:
+            visuals = aircraft.collect_visuals(fake_models(Path(d)), "plane")
+        pose, linear, yaw_rate = aircraft.orbit((50, 0), 20, 30, 10)
+        model = ET.fromstring(aircraft.flying_model_xml("t", visuals, pose, linear, yaw_rate, label=7, scale=2.0))
+        self.assertEqual(len(model.findall("link/visual")), 3)
+        self.assertEqual(model.findtext("link/gravity"), "false")
+        self.assertIsNone(model.find("link/collision"))
+        self.assertEqual(model.find("link/visual[@name='v1']/geometry/box/size").text, "2 0.4 0.4")
+        self.assertEqual(model.find("link/visual[@name='v2']/geometry/mesh/scale").text, "2 2 2")
+        self.assertEqual(model.find("link/visual[@name='v1']/pose").text.split()[0], "0.40000")   # 위치도 2배
+        plugins = {p.get("filename"): p for p in model.findall("plugin")}
+        self.assertEqual(plugins["gz-sim-label-system"].findtext("label"), "7")
+        self.assertEqual(plugins["gz-sim-velocity-control-system"].findtext("initial_linear").split()[0], "10.0000")
+
+    def test_orbit_starts_on_circle_heading_along_it(self):
+        pose, linear, yaw_rate = aircraft.orbit((60, 10), 35, 22, 14, start_deg=90)
+        x, y, z, _, _, heading = (float(v) for v in pose.split())
+        self.assertAlmostEqual(math.hypot(x - 60, y - 10), 35, places=2)
+        self.assertEqual(z, 22)
+        self.assertAlmostEqual(heading, math.pi, places=4)       # 원의 맨 위(북쪽)에서 반시계로 돌면 서쪽을 본다
+        self.assertAlmostEqual(yaw_rate, 14 / 35, places=5)
+        _, _, clockwise = aircraft.orbit((60, 10), 35, 22, 14, start_deg=90, clockwise=True)
+        self.assertAlmostEqual(clockwise, -14 / 35, places=5)
+
+    def test_real_px4_models_if_installed(self):
+        models = Path.home() / "PX4-Autopilot" / "Tools" / "simulation" / "gz" / "models"
+        if not (models / "x500").is_dir():
+            self.skipTest("PX4 가 설치되지 않은 환경")
+        for name in ("x500", "rc_cessna", "standard_vtol"):
+            self.assertGreater(len(aircraft.collect_visuals(models, name)), 3)
+
+
+class Environment(unittest.TestCase):
+    WORLD = """<sdf version="1.9"><world name="w">
+    <scene><ambient>0.4 0.4 0.4 1</ambient><background>0.7 0.7 0.7 1</background></scene>
+    <model name="ground_plane"><link name="link"><visual name="v"><geometry><plane/></geometry>
+      <material><ambient>0.8 0.8 0.8 1</ambient><diffuse>0.8 0.8 0.8 1</diffuse></material></visual></link></model>
+    <light name="sunUTC" type="directional"><direction>0 0.6 -0.8</direction><diffuse>0.9 0.9 0.9 1</diffuse></light>
+    </world></sdf>"""
+
+    def test_presets_are_complete(self):
+        self.assertGreaterEqual(len(environment.names()), 5)
+        for name in environment.names():
+            p = environment.load(name)
+            for key in ("sun_direction", "sun", "ambient", "background"):
+                self.assertEqual(len(p[key]), 3, f"{name}.{key}")
+            self.assertLess(p["sun_direction"][2], 0, f"{name}: 해가 지평선 아래")
+        self.assertIsNone(environment.load("default"))
+        with self.assertRaises(SystemExit):
+            environment.load("없는프리셋")
+
+    def test_apply_replaces_scene_sun_and_ground(self):
+        out, missed = environment.apply(self.WORLD, environment.load("night"))
+        self.assertEqual(missed, [])
+        world = ET.fromstring(out).find("world")
+        self.assertTrue(world.findtext("scene/ambient").startswith("0.035"))
+        self.assertEqual(world.find("light").get("name"), "sunUTC")                    # 이름은 그대로
+        self.assertTrue(world.findtext("light/diffuse").startswith("0.070"))
+        self.assertTrue(world.findtext("model/link/visual/material/diffuse").startswith("0.300"))
+        self.assertEqual(len(world.findall("scene")), 1)
+        self.assertEqual(len(world.findall("light")), 1)
+
+    def test_default_changes_nothing_and_missing_parts_are_reported(self):
+        self.assertEqual(environment.apply(self.WORLD, None), (self.WORLD, []))
+        _, missed = environment.apply("<sdf><world name='w'></world></sdf>", environment.load("dusk"))
+        self.assertEqual(len(missed), 3)
+
+
+class SkyWorld(unittest.TestCase):
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.models = fake_models(Path(self._tmp.name))
+        self.config = json.loads((REPO / "config" / "sky.json").read_text(encoding="utf-8"))
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def test_default_config_builds_a_valid_world(self):
+        xml, active = make_sky_world.build(self.config, self.models, "day", "3class")
+        world = ET.fromstring(xml.encode()).find("world")
+        names = [m.get("name") for m in world.findall("model")]
+        self.assertIn("sky_cam", names)
+        for t in self.config["targets"]:
+            self.assertIn(t["name"], names)
+        sensors = {s.get("type"): s for s in world.findall("model[@name='sky_cam']/link/sensor")}
+        self.assertEqual(sensors["camera"].findtext("topic"), "sky_cam/image")
+        self.assertEqual(sensors["boundingbox_camera"].findtext("topic"), "gt_boxes")
+        # 두 센서의 화각과 해상도가 같아야 정답 박스가 영상과 맞는다
+        self.assertEqual(sensors["camera"].findtext("camera/horizontal_fov"),
+                         sensors["boundingbox_camera"].findtext("camera/horizontal_fov"))
+        self.assertEqual(sensors["camera"].findtext("camera/image/width"),
+                         sensors["boundingbox_camera"].findtext("camera/image/width"))
+        self.assertEqual(list(active["groups"]), ["fixed_wing", "multirotor", "vtol"])   # 정제 데이터셋과 같은 순서
+        self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor", "vtol"})
+        labels = [o["label"] for o in active["objects"]]
+        self.assertEqual(len(labels), len(set(labels)))
+        self.assertNotIn("balloon", [o["name"] for o in active["objects"]])               # 방해 물체는 정답이 아니다
+
+    def test_camera_looks_up(self):
+        xml, _ = make_sky_world.build(self.config, self.models, "day", "3class")
+        pose = ET.fromstring(xml.encode()).findtext("world/model[@name='sky_cam']/pose").split()
+        self.assertLess(float(pose[4]), 0)          # 음수 pitch = 위를 봄
+
+    def test_two_class_scheme_scores_vtol_as_fixed_wing(self):
+        _, active = make_sky_world.build(self.config, self.models, "day", "2class")
+        self.assertEqual(list(active["groups"]), ["fixed_wing", "multirotor"])
+        self.assertIn("vtol", active["groups"]["fixed_wing"])
+        self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor"})
+
+    def test_duplicate_labels_are_rejected(self):
+        self.config["targets"][1]["label"] = self.config["targets"][0]["label"]
+        with self.assertRaises(SystemExit):
+            make_sky_world.build(self.config, self.models, "day", "3class")
+
+    def test_random_targets_are_repeatable_and_in_front_of_camera(self):
+        a, b, c = (make_sky_world.random_targets(10, s) for s in (3, 3, 4))
+        self.assertEqual(a, b)
+        self.assertNotEqual(a, c)
+        self.assertEqual(len({t["label"] for t in a}), 10)
+        self.assertEqual({t["group"] for t in a}, {"fixed_wing", "multirotor", "vtol"})
+        for t in a:
+            self.assertGreater(t["center"][0], 15)                 # 카메라 앞쪽
+            self.assertGreaterEqual(t["altitude"], 4)
+            self.assertGreaterEqual(t["radius"], t["speed"] * 2.0 - 0.2)    # 급선회 금지 (반올림 여유)
+        self.config["targets"] = a
+        ET.fromstring(make_sky_world.build(self.config, self.models, "dusk", "3class")[0].encode())
+
+    def test_works_with_scoring_code(self):
+        sys.path.insert(0, str(REPO / "src"))
+        from truth import load_objects
+        _, active = make_sky_world.build(self.config, self.models, "day", "3class")
+        path = Path(self._tmp.name) / "active.json"
+        path.write_text(json.dumps(active), encoding="utf-8")
+        by_label, class_group = load_objects(path)
+        self.assertEqual(by_label[31], {"name": "quad_near", "group": "multirotor"})
+        self.assertEqual(class_group["airplane"], "fixed_wing")
+
+
+class Layout(unittest.TestCase):
+    def setUp(self):
+        self.base = json.loads((REPO / "config" / "objects.json").read_text(encoding="utf-8"))
+        self.route = json.loads((REPO / "config" / "route.json").read_text(encoding="utf-8"))
+
+    def test_same_seed_same_layout(self):
+        self.assertEqual(make_layout.generate(self.base, self.route, 3), make_layout.generate(self.base, self.route, 3))
+        self.assertNotEqual(make_layout.generate(self.base, self.route, 3), make_layout.generate(self.base, self.route, 4))
+
+    def test_layouts_keep_clear_of_the_flight_path(self):
+        cx, cy = self.route["look_at"]
+        outer = max(leg["radius"] for leg in self.route["legs"] if leg["type"] == "circle")
+        for seed in range(12):
+            layout = make_layout.generate(self.base, self.route, seed, vehicles=6, people=3, trees=5, buildings=6)
+            scored = []
+            for o in layout["objects"]:
+                x, y = (float(v) for v in o["pose"].split()[:2])
+                r = math.hypot(x - cx, y - cy)
+                self.assertGreaterEqual(math.hypot(x, y), make_layout.CLEAR_HOME, f"seed {seed}: 이착륙 지점에 물체")
+                if o.get("shape") or "tree" in o["name"]:
+                    self.assertGreaterEqual(r, outer + 4, f"seed {seed}: 높은 물체가 비행 경로 근처에 있음")
+                else:
+                    self.assertLess(r, outer, f"seed {seed}: 낮은 물체가 원 밖에 있음")
+                if o.get("group"):
+                    scored.append((x, y))
+            for i, a in enumerate(scored):
+                for b in scored[i + 1:]:
+                    self.assertGreaterEqual(math.hypot(a[0] - b[0], a[1] - b[1]), make_layout.SPACING - 0.2)
+            labels = [o["label"] for o in layout["objects"] if o.get("label")]
+            self.assertEqual(len(labels), len(set(labels)))
+            self.assertEqual(sum(o.get("group") == "vehicle" for o in layout["objects"]), 6)
+            self.assertEqual(sum(o.get("group") == "person" for o in layout["objects"]), 3)
+
+    def test_layout_can_be_turned_into_a_world(self):
+        layout = make_layout.generate(self.base, self.route, 1, buildings=3)
+        world = ET.fromstring(f"<world>{make_world.fuel_xml(layout)}</world>")
+        self.assertEqual(len(world.findall("model")), 3)                       # 건물은 도형
+        self.assertEqual(len(world.findall("include")), len(layout["objects"]) - 3)
+        labelled = [m for m in world.findall("include") if m.find("plugin") is not None]
+        self.assertEqual(len(labelled), sum(1 for o in layout["objects"] if o.get("label")))
+
+
+if __name__ == "__main__":
+    unittest.main()
