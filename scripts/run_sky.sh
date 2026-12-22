@@ -6,6 +6,7 @@
 #   SCHEME=2class bash scripts/run_sky.sh        # VTOL 을 고정익형으로 채점 (2종 모델을 평가할 때)
 #   HEADLESS=1 bash scripts/run_sky.sh           # Gazebo 창 없이 실행
 #   CONFIG=내설정.json bash scripts/run_sky.sh    # config/sky.json 대신 다른 설정 파일
+#   APPROACH=4 bash scripts/run_sky.sh           # 카메라로 곧장 다가오는 표적 4대 추가 (시작 30초 뒤부터 90초 동안 차례로 도착)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -37,6 +38,9 @@ fi
 ARGS=(--models-dir "$MODELS_DIR" --env "${ENV:-day}" --scheme "${SCHEME:-3class}")
 if [ -n "${CONFIG:-}" ]; then
   ARGS+=(--config "$CONFIG")
+fi
+if [ -n "${APPROACH:-}" ]; then
+  ARGS+=(--approach "$APPROACH" --approach-window "${APPROACH_WINDOW:-90}" --approach-delay "${APPROACH_DELAY:-30}")
 fi
 if [ -n "${TARGETS:-}" ]; then
   ARGS+=(--random "$TARGETS" --seed "${SEED:-0}")

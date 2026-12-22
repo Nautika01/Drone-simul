@@ -13,7 +13,12 @@ import math
 
 
 def position(motion: dict, t: float) -> tuple[float, float, float]:
-    """시뮬 시각 t(초)의 표적 위치."""
+    """시뮬 시각 t(초)의 표적 위치. 원을 도는 표적과 직선으로 나는 표적(type: line)을 다룬다."""
+    if motion.get("type") == "line":
+        heading = math.radians(motion["heading_deg"])
+        x0, y0 = motion["start"]
+        return (x0 + motion["speed"] * t * math.cos(heading), y0 + motion["speed"] * t * math.sin(heading),
+                motion["altitude"])
     rate = motion["speed"] / motion["radius"] * (-1 if motion.get("clockwise") else 1)
     a = math.radians(motion.get("start_deg", 0)) + rate * t
     cx, cy = motion["center"]
@@ -43,6 +48,19 @@ def project(camera: dict, point: tuple[float, float, float]) -> tuple[float, flo
         return None
     focal = (camera["width"] / 2) / math.tan(camera["hfov_rad"] / 2)
     return camera["width"] / 2 - focal * fy / forward, camera["height"] / 2 - focal * above / forward
+
+
+def angles_from_pixel(camera: dict, u: float, v: float) -> tuple[float, float]:
+    """화면의 한 점이 가리키는 방향: 방위(도, 정면 0, 왼쪽 +)와 올려다보는 각도(도).
+
+    카메라 한 대로는 방향만 알 수 있고 거리는 알 수 없다 (같은 방향의 가까운 작은 물체와 먼 큰 물체가 같은 점에 보인다).
+    """
+    focal = (camera["width"] / 2) / math.tan(camera["hfov_rad"] / 2)
+    left, above = (camera["width"] / 2 - u) / focal, (camera["height"] / 2 - v) / focal
+    up, yaw = math.radians(camera.get("pitch_up_deg", 0)), math.radians(camera.get("yaw_deg", 0))
+    fx, dz = math.cos(up) - above * math.sin(up), math.sin(up) + above * math.cos(up)
+    dx, dy = fx * math.cos(yaw) - left * math.sin(yaw), fx * math.sin(yaw) + left * math.cos(yaw)
+    return math.degrees(math.atan2(dy, dx)), math.degrees(math.atan2(dz, math.hypot(dx, dy)))
 
 
 def bearing_elevation(camera: dict, point: tuple[float, float, float]) -> tuple[float, float]:

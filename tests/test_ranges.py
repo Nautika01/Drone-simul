@@ -46,6 +46,25 @@ class Geometry(unittest.TestCase):
         self.assertAlmostEqual(u, 640, places=3)
         self.assertAlmostEqual(v, 480, places=3)
 
+    def test_straight_line_motion(self):
+        line = {"type": "line", "start": [300, 0], "heading_deg": 180, "altitude": 40, "speed": 15}
+        self.assertEqual(ranges.position(line, 0), (300, 0, 40))
+        x, y, z = ranges.position(line, 10)
+        self.assertAlmostEqual(x, 150)
+        self.assertAlmostEqual(y, 0, places=6)
+        self.assertEqual(z, 40)
+
+    def test_pixel_to_direction_is_the_inverse_of_projection(self):
+        for camera in (CAMERA, {**CAMERA, "yaw_deg": 35, "pitch_up_deg": 5}):
+            for point in ((80, 20, 30), (150, -40, 90), (40, 5, 6)):
+                pixel = ranges.project(camera, point)
+                if pixel is None:
+                    continue
+                got = ranges.angles_from_pixel(camera, *pixel)
+                want = ranges.bearing_elevation(camera, point)
+                self.assertAlmostEqual(got[0], want[0], places=6)
+                self.assertAlmostEqual(got[1], want[1], places=6)
+
     def test_bearing_and_elevation(self):
         bearing, elevation = ranges.bearing_elevation(CAMERA, (100, 100, 1.5))
         self.assertAlmostEqual(bearing, 45)
@@ -67,6 +86,9 @@ class Report(unittest.TestCase):
             rng = ranges.distance(CAMERA, ranges.position(MOTION, t))
             entry = {"name": "plane", "label": 1, "box": [0, 0, 20, 20]}
             hit = rng < detect_within
+            pixel = ranges.project(CAMERA, ranges.position(MOTION, t))
+            if pixel is not None:      # 탐지 박스를 실제 위치 한가운데에 놓는다
+                entry["box"] = [pixel[0] - 10, pixel[1] - 10, pixel[0] + 10, pixel[1] + 10]
             rows.append({"sim_time": round(t, 2), "tp": [{**entry, "gt_box": entry["box"], "conf": 0.9}] if hit else [],
                          "fn": [] if hit else [entry], "fp": [], "small": []})
             t += 0.2
@@ -92,6 +114,15 @@ class Report(unittest.TestCase):
         far = summary["by_kind"]["fixed_wing"]["100~150m"]
         self.assertEqual(near[0], near[1])                      # 가까운 구간은 전부 탐지
         self.assertEqual(far[0], 0)                             # 먼 구간은 전부 놓침
+        self.assertLess(summary["direction_error_deg"]["p90"], 0.01)   # 박스가 정확하면 방향 오차도 없다
+
+    def test_direction_error_grows_with_box_offset(self):
+        camera = {**CAMERA, "pitch_up_deg": 0}
+        objects = {"p": {"motion": {"type": "line", "start": [100, 0], "heading_deg": 0, "altitude": 1.5, "speed": 0}}}
+        rows = [{"sim_time": 0, "tp": [{"name": "p", "box": [640, 470, 660, 490]}]}]   # 화면 중앙에서 오른쪽으로 10픽셀
+        focal = 640 / math.tan(0.6)
+        self.assertAlmostEqual(range_report.direction_errors(camera, objects, rows)[0],
+                               math.degrees(math.atan(10 / focal)), places=4)
 
     def test_never_detected(self):
         with tempfile.TemporaryDirectory() as d:

@@ -79,7 +79,8 @@ def main() -> None:
     ap.add_argument("--scheme", default="3class", choices=["3class", "2class"], help="모델의 분류 체계")
     ap.add_argument("--envs", default="day,overcast,dusk,night", help="환경 프리셋 (쉼표 구분). 첫 번째가 기준 환경")
     ap.add_argument("--seeds", default="1", help="표적 배치 시드 (쉼표 구분)")
-    ap.add_argument("--targets", type=int, default=8, help="표적 수")
+    ap.add_argument("--targets", type=int, default=8, help="원을 도는 표적 수")
+    ap.add_argument("--approach", type=int, default=3, help="카메라로 곧장 다가오는 표적 수 (경보 시간 측정용)")
     ap.add_argument("--duration", type=float, default=60.0, help="조합마다 탐지할 시간 (시뮬 초)")
     ap.add_argument("--warmup", type=float, default=12.0, help="시뮬을 켠 뒤 탐지를 시작하기까지 기다릴 시간 (실제 초)")
     ap.add_argument("--gui", action="store_true", help="Gazebo 창을 띄운다 (창 없는 실행이 안 되는 PC 에서)")
@@ -105,7 +106,10 @@ def main() -> None:
             print(f"[{index}/{len(combos)}] {label}: 시뮬 시작")
             stop_sim(sim)
             sim_env = {**os.environ, "ENV": env, "SEED": str(seed), "TARGETS": str(args.targets),
-                       "SCHEME": args.scheme, "HEADLESS": "0" if args.gui else "1"}
+                       "SCHEME": args.scheme, "HEADLESS": "0" if args.gui else "1",
+                       "APPROACH": str(args.approach), "APPROACH_WINDOW": str(args.duration)}
+            if not args.approach:
+                sim_env.pop("APPROACH")
             if args.config:
                 sim_env["CONFIG"] = str(Path(args.config).resolve())
             log = (out_dir / f"sweep_{stamp}_{label}_sim.log").open("w")

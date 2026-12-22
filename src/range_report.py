@@ -19,7 +19,9 @@ import statistics
 from collections import defaultdict
 from pathlib import Path
 
-from ranges import distance, position
+import math
+
+from ranges import angles_from_pixel, bearing_elevation, distance, position
 
 BUCKETS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 250), (250, 10 ** 6)]
 KIND_KO = {"fixed_wing": "고정익", "multirotor": "멀티콥터", "vtol": "VTOL"}
@@ -52,6 +54,21 @@ def observations(camera: dict, objects: dict, rows: list[dict]) -> dict[str, lis
                     out[e["name"]].append((t, distance(camera, position(obj["motion"], t)), hit))
     for seq in out.values():
         seq.sort()
+    return out
+
+
+def direction_errors(camera: dict, objects: dict, rows: list[dict]) -> list[float]:
+    """탐지 박스의 중심이 가리키는 방향과 표적의 실제 방향 사이의 각도 차이(도). 탐지한 프레임마다 하나."""
+    out = []
+    for r in rows:
+        for e in r.get("tp", []):
+            obj = objects.get(e["name"])
+            if not obj:
+                continue
+            x1, y1, x2, y2 = e["box"]
+            b1, e1 = angles_from_pixel(camera, (x1 + x2) / 2, (y1 + y2) / 2)
+            b2, e2 = bearing_elevation(camera, position(obj["motion"], r["sim_time"]))
+            out.append(math.hypot((b1 - b2) * math.cos(math.radians(e2)), e1 - e2))
     return out
 
 
@@ -135,11 +152,18 @@ def report(run: Path) -> dict:
               f"{(f'{first:.0f}m' if first is not None else '-'):>13} {(f'{warn:.1f}초' if warn is not None else '-'):>9} "
               f"{len(passes) - len(caught):>11}")
 
+    errors = direction_errors(camera, objects, rows)
+    if errors:
+        errors.sort()
+        summary["direction_error_deg"] = {"median": statistics.median(errors), "p90": errors[int(0.9 * (len(errors) - 1))]}
+        print(f"\n알림에 붙는 방향의 정확도 (탐지 {len(errors)}건): 실제 방향과의 차이 중앙값 "
+              f"{summary['direction_error_deg']['median']:.2f}도, 90%가 {summary['direction_error_deg']['p90']:.2f}도 이내")
+
     print("\n읽는 법")
     print("  탐지 한계      : 탐지율이 50% 이상인 가장 먼 거리. 이보다 멀면 놓치는 일이 더 많다")
     print("  처음 잡은 거리 : 표적이 다가올 때 처음 탐지한 거리 (접근마다 구해 중앙값)")
     print("  경보 시간      : 처음 탐지한 뒤 표적이 가장 가까워질 때까지 남은 시간. 대응할 수 있는 여유다")
-    print("  표적은 카메라로 곧장 오지 않고 원을 돌기 때문에, 경보 시간은 '이 궤도에서의 값'이다. 직선 접근이면 더 짧다.")
+    print("  원을 도는 표적의 경보 시간은 그 궤도에서의 값이다. 곧장 다가오는 표적(이름이 in 으로 시작)의 값이 실제 위협에 가깝다.")
     (run / "range_report.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     return summary
 

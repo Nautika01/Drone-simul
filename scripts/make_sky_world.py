@@ -60,6 +60,31 @@ def random_targets(count: int, seed: int) -> list[dict]:
     return targets
 
 
+def random_approaches(count: int, seed: int, window: float, delay: float = 30.0, first_label: int = 120) -> list[dict]:
+    """카메라를 향해 곧장 다가오는 표적. 시뮬 시작 delay 초 뒤부터 window 초 동안 차례로 도착하도록 출발 거리를 정한다.
+
+    delay 는 시뮬을 켜고 탐지를 시작하기까지 걸리는 시간을 감안한 여유다 (그 전에 지나가 버리면 측정할 수 없다).
+
+    조기경보 시험용이다: 멀리서 점처럼 보이다가 커지며 머리 위를 지나간다.
+    """
+    rng = random.Random(seed * 7919 + 13)
+    order = FLEET[:]
+    rng.shuffle(order)
+    targets = []
+    for i in range(count):
+        model, group, speeds, scales = order[i % len(order)]
+        speed = rng.uniform(*speeds)
+        arrival = delay + window * (i + 1) / (count + 1) + rng.uniform(-0.1, 0.1) * window / (count + 1)
+        bearing = rng.uniform(-18, 18)
+        distance = speed * arrival
+        b = math.radians(bearing)
+        targets.append({"name": f"in{i:02d}_{model}", "model": model, "group": group, "label": first_label + i,
+                        "scale": round(rng.uniform(*scales), 2), "speed": round(speed, 1),
+                        "start": [round(distance * math.cos(b), 1), round(distance * math.sin(b), 1)],
+                        "heading_deg": round(bearing + 180, 1), "altitude": round(rng.uniform(12, 55), 1)})
+    return targets
+
+
 def camera_xml(cam: dict) -> str:
     pitch = -math.radians(cam.get("pitch_up_deg", 18))      # SDF 에서 음수 pitch 가 위를 보는 방향
     yaw = math.radians(cam.get("yaw_deg", 0))
@@ -139,16 +164,25 @@ def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str
         if label in labels:
             raise SystemExit(f"label {label} 이 중복됩니다: {labels[label]}, {t['name']}")
         labels[label] = t["name"]
-        if t["radius"] <= 0 or t["speed"] < 0:
+        straight = t.get("start") is not None      # start 와 heading_deg 가 있으면 직선, 없으면 원 궤도
+        if not straight and (t["radius"] <= 0 or t["speed"] < 0):
             raise SystemExit(f"radius 는 0보다 크고 speed 는 0 이상이어야 합니다: {t['name']}")
         if t["model"] not in cache:
             cache[t["model"]] = aircraft.collect_visuals(models_dir, t["model"])
             if not cache[t["model"]]:
                 raise SystemExit(f"기체 모델에 보이는 부분이 없습니다: {t['model']}")
         # 고정익과 VTOL 은 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
-        bank = bool(t.get("bank", t["group"] != "multirotor"))
-        pose, linear, angular = aircraft.orbit(tuple(t["center"]), t["radius"], t["altitude"], t["speed"],
-                                               t.get("start_deg", 0), t.get("clockwise", False), bank)
+        if straight:
+            pose, linear, angular = aircraft.line(tuple(t["start"]), t["heading_deg"], t["altitude"], t["speed"])
+            motion = {"type": "line", "start": list(t["start"]), "heading_deg": t["heading_deg"],
+                      "altitude": t["altitude"], "speed": t["speed"]}
+        else:
+            bank = bool(t.get("bank", t["group"] != "multirotor"))
+            pose, linear, angular = aircraft.orbit(tuple(t["center"]), t["radius"], t["altitude"], t["speed"],
+                                                   t.get("start_deg", 0), t.get("clockwise", False), bank)
+            motion = {"type": "orbit", "center": list(t["center"]), "radius": t["radius"], "altitude": t["altitude"],
+                      "speed": t["speed"], "start_deg": t.get("start_deg", 0),
+                      "clockwise": bool(t.get("clockwise", False))}
         models.append(aircraft.flying_model_xml(t["name"], cache[t["model"]], pose, linear, angular,
                                                 label, float(t.get("scale", 1.0))))
         group = merge.get(t["group"], t["group"])
@@ -156,10 +190,7 @@ def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str
             raise SystemExit(f"group '{t['group']}' 이 groups 에 없습니다: {t['name']}")
         # 움직임 정보를 함께 남긴다: 분석할 때 시각만으로 표적의 실제 위치와 거리를 계산할 수 있다
         objects.append({"name": t["name"], "label": label, "group": group, "model": t["model"],
-                        "kind": t["group"], "scale": float(t.get("scale", 1.0)),
-                        "motion": {"center": list(t["center"]), "radius": t["radius"], "altitude": t["altitude"],
-                                   "speed": t["speed"], "start_deg": t.get("start_deg", 0),
-                                   "clockwise": bool(t.get("clockwise", False))}})
+                        "kind": t["group"], "scale": float(t.get("scale", 1.0)), "motion": motion})
 
     ground = environment.ground_material_xml(preset)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -206,6 +237,12 @@ def main() -> None:
                     help="3class=고정익/멀티콥터/VTOL, 2class=VTOL 을 고정익형으로 채점")
     ap.add_argument("--random", type=int, metavar="N", help="설정의 표적 대신 N대를 무작위로 배치")
     ap.add_argument("--seed", type=int, default=0, help="무작위 배치의 시드 (같으면 같은 배치)")
+    ap.add_argument("--approach", type=int, default=0, metavar="N",
+                    help="카메라를 향해 곧장 다가오는 표적 N대를 추가 (조기경보 시험용)")
+    ap.add_argument("--approach-window", type=float, default=90.0,
+                    help="다가오는 표적들이 이 시간(초) 안에 차례로 도착하도록 출발 거리를 정함")
+    ap.add_argument("--approach-delay", type=float, default=30.0,
+                    help="시뮬 시작 뒤 첫 표적이 도착하기까지의 여유(초). 탐지를 켜는 데 걸리는 시간만큼 준다")
     ap.add_argument("--out", default=str(REPO / "worlds" / "sky.sdf"))
     ap.add_argument("--no-active", action="store_true", help="config/active.json 을 쓰지 않음 (시험용)")
     args = ap.parse_args()
@@ -214,6 +251,9 @@ def main() -> None:
     if args.random:
         config["targets"] = random_targets(args.random, args.seed)
         config["buildings"] = {**(config.get("buildings") or {}), "seed": args.seed} if config.get("buildings") else None
+    if args.approach:
+        config["targets"] = list(config["targets"]) + random_approaches(args.approach, args.seed, args.approach_window,
+                                                                          args.approach_delay)
     models_dir = Path(args.models_dir) if args.models_dir else Path(args.px4_dir) / "Tools" / "simulation" / "gz" / "models"
     if not models_dir.is_dir():
         raise SystemExit(f"PX4 기체 모델 폴더를 찾지 못했습니다: {models_dir}\nPX4 가 설치됐는지 확인하세요 (scripts/setup_px4.sh).")

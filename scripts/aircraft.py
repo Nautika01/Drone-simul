@@ -165,6 +165,13 @@ def flying_model_xml(name: str, visuals: list[dict], pose: str, linear: tuple[fl
     </model>"""
 
 
+def line(start: tuple[float, float], heading_deg: float, altitude: float,
+         speed: float) -> tuple[str, tuple[float, float, float], tuple[float, float, float]]:
+    """한 방향으로 곧게 나는 움직임. (처음 자세, 기체 기준 속도, 회전 속도) 를 돌려준다."""
+    return (f"{start[0]:.3f} {start[1]:.3f} {altitude:.3f} 0 0 {math.radians(heading_deg):.5f}",
+            (speed, 0.0, 0.0), (0.0, 0.0, 0.0))
+
+
 MAX_BANK = math.radians(50)
 
 

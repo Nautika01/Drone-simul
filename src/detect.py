@@ -46,6 +46,7 @@ import cv2
 from drift import LEVEL_KO, Monitor, baseline_name, baseline_path, describe, load_profile
 from events import Rules, TrackAggregator, suppress_contained
 from gz_camera import run_and_exit
+from ranges import angles_from_pixel
 from truth import CONFIG as OBJECTS_CONFIG
 from truth import TruthStats, group_names, load_objects, match_frame
 
@@ -220,6 +221,9 @@ def main() -> None:
 
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
+    sky_camera = None
+    if OBJECTS_CONFIG.is_file() and args.source is None:
+        sky_camera = json.loads(OBJECTS_CONFIG.read_text(encoding="utf-8")).get("camera")
     # 이번 실행에 쓴 물체 설정을 남긴다 (나중에 시뮬을 다른 배치로 다시 켜도 이 실행을 분석할 수 있게)
     if OBJECTS_CONFIG.is_file():
         (run_dir / "objects.json").write_text(OBJECTS_CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
@@ -296,13 +300,20 @@ def main() -> None:
             cv2.imwrite(str(path), image)
             alert["image"] = str(path)
         alert["wall_time"] = datetime.now().isoformat(timespec="milliseconds")
+        where = ""
+        if sky_camera is not None:   # 지상 고정 카메라면 표적이 보이는 방향을 함께 알린다
+            x1, y1, x2, y2 = alert["box"]
+            bearing, elevation = angles_from_pixel(sky_camera, (x1 + x2) / 2, (y1 + y2) / 2)
+            alert["bearing_deg"], alert["elevation_deg"] = round(bearing, 1), round(elevation, 1)
+            side = "정면" if abs(bearing) < 1 else f"{'왼쪽' if bearing > 0 else '오른쪽'} {abs(bearing):.0f}도"
+            where = f" · 방향 {side}, 올려다보는 각 {elevation:.0f}도"
         if monitor is not None:
             alert["env_level"] = monitor.level  # 이 알림이 나온 시점의 환경 판정
         alerts_log.write(json.dumps(alert, ensure_ascii=False) + "\n")
         alerts_log.flush()
         level = "확정 수준" if alert["level"] == "confirmed" else "검토 필요"
         env = f" · 환경 {LEVEL_KO[alert['env_level']]} 상태" if alert.get("env_level") in ("caution", "warning") else ""
-        print(f"[알림 #{alert['alert_id']}] {alert['class']} 포착 · 신뢰도 {alert['max_conf']:.2f} · {level}{env} "
+        print(f"[알림 #{alert['alert_id']}] {alert['class']} 포착 · 신뢰도 {alert['max_conf']:.2f} · {level}{env}{where} "
               f"(처음 보인 뒤 {alert['seconds_since_first_seen']:.1f}초)")
 
     with events_path.open("a", encoding="utf-8") as events_log, \

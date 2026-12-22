@@ -212,6 +212,30 @@ class SkyWorld(unittest.TestCase):
         self.config["targets"] = a
         ET.fromstring(make_sky_world.build(self.config, self.models, "dusk", "3class")[0].encode())
 
+    def test_approaching_targets_head_for_the_camera_and_arrive_in_turn(self):
+        incoming = make_sky_world.random_approaches(4, seed=2, window=80, delay=0)
+        self.assertEqual(incoming, make_sky_world.random_approaches(4, seed=2, window=80, delay=0))
+        delayed = make_sky_world.random_approaches(4, seed=2, window=80, delay=30)
+        self.assertAlmostEqual(math.hypot(*delayed[0]["start"]) / delayed[0]["speed"],
+                               math.hypot(*incoming[0]["start"]) / incoming[0]["speed"] + 30, delta=0.5)
+        arrivals = []
+        for t in incoming:
+            distance = math.hypot(*t["start"])
+            arrivals.append(distance / t["speed"])
+            heading = math.radians(t["heading_deg"])
+            # 출발점에서 진행 방향으로 distance 만큼 가면 카메라 위(원점)여야 한다
+            self.assertAlmostEqual(t["start"][0] + distance * math.cos(heading), 0, delta=0.5)
+            self.assertAlmostEqual(t["start"][1] + distance * math.sin(heading), 0, delta=0.5)
+            self.assertGreater(t["start"][0], 0)                    # 카메라 앞쪽에서 온다
+        self.assertEqual(arrivals, sorted(arrivals))
+        self.assertLess(arrivals[-1], 80)
+        self.config["targets"] += incoming
+        xml, active = make_sky_world.build(self.config, self.models, "day", "3class")
+        ET.fromstring(xml.encode())
+        kinds = {o["name"]: o["motion"]["type"] for o in active["objects"]}
+        self.assertEqual(kinds[incoming[0]["name"]], "line")
+        self.assertEqual(kinds["quad_near"], "orbit")
+
     def test_works_with_scoring_code(self):
         sys.path.insert(0, str(REPO / "src"))
         from truth import load_objects
