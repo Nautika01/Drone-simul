@@ -15,7 +15,7 @@ from pathlib import Path
 
 import cv2
 
-from gz_camera import GzCamera, list_image_topics
+from gz_camera import GzCamera, list_image_topics, run_and_exit
 
 
 def main() -> None:
@@ -55,4 +55,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_and_exit(main)

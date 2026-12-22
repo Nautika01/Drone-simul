@@ -17,6 +17,24 @@ if [ ! -d "$PX4_DIR" ]; then
   exit 1
 fi
 
+# 이미 떠 있는 시뮬레이션이 있으면 새로 띄울 수 없으므로 먼저 종료한다
+if pgrep -x px4 >/dev/null || pgrep -f "gz sim" >/dev/null; then
+  echo "실행 중인 시뮬레이션을 종료하고 다시 시작합니다..."
+  pkill -x px4 2>/dev/null || true
+  pkill -f "gz sim" 2>/dev/null || true
+  sleep 2
+  pkill -9 -x px4 2>/dev/null || true
+  pkill -9 -f "gz sim" 2>/dev/null || true
+  sleep 1
+fi
+
+# PX4 빌드는 시스템 파이썬을 써야 한다. 탐지용 가상환경(.venv)이 켜진 탭에서 실행해도 영향이 없게 한다
+if [ -n "${VIRTUAL_ENV:-}" ]; then
+  PATH="$(printf '%s' "$PATH" | tr ':' '\n' | grep -vxF "$VIRTUAL_ENV/bin" | paste -sd: -)"
+  export PATH
+  unset VIRTUAL_ENV
+fi
+
 # 테스트 월드는 config/objects.json 을 반영하도록 매번 다시 만든다 (PX4 기본 월드는 건드리지 않음)
 WORLD_FILE="$PX4_DIR/Tools/simulation/gz/worlds/$WORLD.sdf"
 if [ "$WORLD" = "atr_test" ] || [ ! -f "$WORLD_FILE" ]; then

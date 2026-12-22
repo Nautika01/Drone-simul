@@ -34,6 +34,7 @@ from pathlib import Path
 import cv2
 
 from events import Rules, TrackAggregator
+from gz_camera import run_and_exit
 from truth import TruthStats, load_objects, match_frame
 
 GREEN, ORANGE, GRAY = (60, 200, 60), (0, 150, 255), (160, 160, 160)
@@ -309,4 +310,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_and_exit(main)

@@ -8,9 +8,12 @@ PX4 설치 스크립트가 깔아주는 Gazebo Harmonic 기준이며,
 from __future__ import annotations
 
 import importlib
+import os
 import subprocess
+import sys
 import threading
 import time
+import traceback
 
 import numpy as np
 
@@ -179,3 +182,31 @@ class GtBoxes:
                 return None
             stamp, boxes = min(self._items, key=lambda item: abs(item[0] - sim_t))
         return boxes if abs(stamp - sim_t) <= tolerance else None
+
+
+def run_and_exit(main) -> None:
+    """main() 을 실행한 뒤 프로세스를 즉시 끝낸다.
+
+    Gazebo 파이썬 바인딩은 구독 중인 상태로 파이썬이 정상 종료 절차를 밟으면
+    'pybind11 ... GIL' 오류와 함께 비정상 종료(core dumped)할 때가 있다.
+    결과 파일을 모두 닫은 뒤 그 절차를 건너뛰어 이를 피한다.
+    """
+    code = 0
+    try:
+        main()
+    except SystemExit as exc:
+        if isinstance(exc.code, int):
+            code = exc.code
+        elif exc.code is not None:
+            print(exc.code, file=sys.stderr)
+            code = 1
+    except KeyboardInterrupt:
+        print("\n중단됨")
+        code = 130
+    except Exception:
+        traceback.print_exc()
+        code = 1
+    finally:
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
