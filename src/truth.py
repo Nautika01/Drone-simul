@@ -19,7 +19,10 @@ import json
 from collections import Counter
 from pathlib import Path
 
-CONFIG = Path(__file__).resolve().parents[1] / "config" / "objects.json"
+_CONFIG_DIR = Path(__file__).resolve().parents[1] / "config"
+# run_sim.sh 가 시뮬레이션에 실제로 쓴 물체 배치를 active.json 으로 복사해 둔다
+ACTIVE = _CONFIG_DIR / "active.json"
+CONFIG = ACTIVE if ACTIVE.is_file() else _CONFIG_DIR / "objects.json"
 
 
 def load_objects(path: str | Path = CONFIG) -> tuple[dict[int, dict], dict[str, str]]:
@@ -29,6 +32,11 @@ def load_objects(path: str | Path = CONFIG) -> tuple[dict[int, dict], dict[str, 
                 for o in config["objects"] if o.get("label") and o.get("group")}
     class_group = {cls: group for group, classes in config["groups"].items() for cls in classes}
     return by_label, class_group
+
+
+def group_names(path: str | Path = CONFIG) -> list[str]:
+    """정답 그룹 이름 목록 (학습 데이터의 클래스 순서로 쓴다)."""
+    return list(json.loads(Path(path).read_text(encoding="utf-8"))["groups"])
 
 
 def iou(a, b) -> float:

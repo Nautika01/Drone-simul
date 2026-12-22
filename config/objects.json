@@ -1,8 +1,8 @@
 {
-  "_설명": "테스트 월드에 놓을 물체와 정답 라벨. 수정 후 시뮬레이션을 다시 실행하면 반영된다. label 은 물체마다 달라야 하고(1~255), group 이 없는 물체는 정답 비교 대상이 아니다(배경 취급).",
+  "_설명": "테스트 월드에 놓을 물체와 정답 라벨. 수정 후 시뮬레이션을 다시 실행하면 반영된다. label 은 물체마다 달라야 하고(1~255), group 이 없는 물체는 정답 비교 대상이 아니다(배경 취급). groups 는 탐지 모델의 클래스 이름을 정답 그룹에 대응시킨다.",
   "fuel_base": "https://fuel.gazebosim.org/1.0/OpenRobotics/models",
   "groups": {
-    "vehicle": ["car", "truck", "bus", "motorcycle"],
+    "vehicle": ["car", "truck", "bus", "motorcycle", "vehicle"],
     "person": ["person"]
   },
   "objects": [

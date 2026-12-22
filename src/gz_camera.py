@@ -176,12 +176,13 @@ class GtBoxes:
             self.received += 1
 
     def nearest(self, sim_t: float, tolerance: float = 0.11):
-        """sim_t 와 가장 가까운 시각의 정답 박스. 허용 오차 안에 없으면 None."""
+        """(정답 박스, 시각 차이). sim_t 와 가장 가까운 것을 고르며, 허용 오차 안에 없으면 (None, 차이)."""
         with self._lock:
             if not self._items:
-                return None
+                return None, float("inf")
             stamp, boxes = min(self._items, key=lambda item: abs(item[0] - sim_t))
-        return boxes if abs(stamp - sim_t) <= tolerance else None
+        dt = abs(stamp - sim_t)
+        return (boxes if dt <= tolerance else None), dt
 
 
 def run_and_exit(main) -> None:

@@ -1,0 +1,18 @@
+{
+  "_설명": "평가용 배치. objects.json 과 같은 모델을 다른 위치·방향으로 놓았다. 학습에 쓰지 않은 장면에서 모델을 시험할 때 쓴다: OBJECTS=config/objects_b.json bash scripts/run_sim.sh",
+  "fuel_base": "https://fuel.gazebosim.org/1.0/OpenRobotics/models",
+  "groups": {
+    "vehicle": ["car", "truck", "bus", "motorcycle", "vehicle"],
+    "person": ["person"]
+  },
+  "objects": [
+    {"name": "car_hatchback", "model": "Hatchback blue", "pose": "22 3 0 0 0 -1.0", "label": 11, "group": "vehicle"},
+    {"name": "car_pickup", "model": "Pickup", "pose": "10 -6 0 0 0 2.0", "label": 12, "group": "vehicle"},
+    {"name": "car_suv", "model": "SUV", "pose": "16 6 0 0 0 1.57", "label": 13, "group": "vehicle"},
+    {"name": "person_randy", "model": "Rescue Randy", "pose": "20 -8 0 0 0 0.5", "label": 21, "group": "person"},
+    {"name": "person_randy_2", "model": "Rescue Randy", "pose": "6 4 0 0 0 -1.2", "label": 22, "group": "person"},
+    {"name": "tree_1", "model": "Pine Tree", "pose": "32 10 0 0 0 0"},
+    {"name": "tree_2", "model": "Pine Tree", "pose": "36 -14 0 0 0 0"},
+    {"name": "cone_1", "model": "Construction Cone", "pose": "14 -1 0 0 0 0"}
+  ]
+}

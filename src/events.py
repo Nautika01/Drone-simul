@@ -45,6 +45,7 @@ class _Track:
     best_box: list = field(default_factory=list)
     votes: Counter = field(default_factory=Counter)
     truth: Counter = field(default_factory=Counter)  # 정답 비교 결과(있을 때만)
+    fp_kinds: Counter = field(default_factory=Counter)
     payload: object = None  # 최고 신뢰도 순간에 호출자가 맡긴 데이터(예: 이미지)
 
 
@@ -86,6 +87,8 @@ class TrackAggregator:
             tr.votes[det["class"]] += 1
             if "truth" in det:
                 tr.truth[det["truth"] or ""] += 1
+                if not det["truth"] and det.get("fp_kind"):
+                    tr.fp_kinds[det["fp_kind"]] += 1
             if conf >= self.rules.conf_high:
                 tr.strong_frames += 1
             if conf > tr.max_conf:
@@ -151,5 +154,7 @@ class TrackAggregator:
             event["truth"] = {"object": name or None,
                               "verdict": "true_positive" if name else "false_positive",
                               "votes": {k or "(없음)": v for k, v in tr.truth.most_common()}}
+            if not name and tr.fp_kinds:
+                event["truth"]["kind"] = tr.fp_kinds.most_common(1)[0][0]
         self._next_event_id += 1
         return event

@@ -5,6 +5,7 @@
 #   MODEL=gz_x500_mono_cam_down bash scripts/run_sim.sh   # 아래를 보는 카메라
 #   HEADLESS=1 bash scripts/run_sim.sh               # Gazebo 창 없이 실행
 #   GT=0 bash scripts/run_sim.sh                     # 정답 센서 없이 실행
+#   OBJECTS=config/objects_b.json bash scripts/run_sim.sh   # 다른 물체 배치(평가용)
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +39,16 @@ fi
 # 테스트 월드는 config/objects.json 을 반영하도록 매번 다시 만든다 (PX4 기본 월드는 건드리지 않음)
 WORLD_FILE="$PX4_DIR/Tools/simulation/gz/worlds/$WORLD.sdf"
 if [ "$WORLD" = "atr_test" ] || [ ! -f "$WORLD_FILE" ]; then
-  python3 "$REPO_DIR/scripts/make_world.py" --px4-dir "$PX4_DIR" --name "$WORLD"
+  # 이번 실행에 쓴 배치를 active.json 으로 남겨, 탐지·채점 쪽이 같은 라벨 정보를 읽게 한다
+  OBJECTS_FILE="${OBJECTS:-$REPO_DIR/config/objects.json}"
+  case "$OBJECTS_FILE" in /*) ;; *) OBJECTS_FILE="$REPO_DIR/$OBJECTS_FILE" ;; esac
+  if [ ! -f "$OBJECTS_FILE" ]; then
+    echo "물체 배치 파일이 없습니다: $OBJECTS_FILE" >&2
+    exit 1
+  fi
+  cp "$OBJECTS_FILE" "$REPO_DIR/config/active.json"
+  echo "물체 배치: $OBJECTS_FILE"
+  python3 "$REPO_DIR/scripts/make_world.py" --px4-dir "$PX4_DIR" --name "$WORLD" --config "$REPO_DIR/config/active.json"
 fi
 
 # 정답 센서: 탐지 결과 채점용. 문제가 생기면 GT=0 으로 끄고 실행

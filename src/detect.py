@@ -20,6 +20,9 @@
 사용 예:
   python3 src/detect.py
   python3 src/detect.py --conf-high 0.7 --no-show
+  python3 src/detect.py --fly                  # 자동 비행을 함께 시작하고, 비행이 끝나면 자동 종료
+  python3 src/detect.py --fly --save-dataset sim   # 비행하며 학습 데이터도 저장
+  python3 src/detect.py --model models/sim/weights/best.pt --fly   # 학습한 모델로 같은 경로 평가
   python3 src/detect.py --source 영상.mp4      # 시뮬 대신 영상 파일로 시험
 """
 
@@ -27,6 +30,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
+import subprocess
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -35,11 +41,13 @@ import cv2
 
 from events import Rules, TrackAggregator
 from gz_camera import run_and_exit
-from truth import TruthStats, load_objects, match_frame
+from truth import TruthStats, group_names, load_objects, match_frame
 
 GREEN, ORANGE, GRAY = (60, 200, 60), (0, 150, 255), (160, 160, 160)
 RED, MAGENTA, CYAN = (40, 40, 230), (200, 60, 200), (200, 200, 0)
 STATUS_KO = {"confirmed": "확정", "review": "검토", "noise": "노이즈"}
+FP_KIND_KO = {"duplicate": "중복", "wrong_class": "종류 틀림", "background": "배경"}
+REPO = Path(__file__).resolve().parents[1]
 
 
 class VideoSource:
@@ -72,9 +80,10 @@ class FileTruth:
 
     def nearest(self, sim_t: float, tolerance: float = 0.11):
         if not self._items:
-            return None
+            return None, float("inf")
         item = min(self._items, key=lambda it: abs(it["t"] - sim_t))
-        return item["boxes"] if abs(item["t"] - sim_t) <= tolerance else None
+        dt = abs(item["t"] - sim_t)
+        return (item["boxes"] if dt <= tolerance else None), dt
 
 
 class Sampler:
@@ -139,8 +148,8 @@ def main() -> None:
     ap.add_argument("--source", help="시뮬 대신 사용할 영상 파일 경로")
     ap.add_argument("--model", default="yolo11n.pt", help="Ultralytics 모델 이름 또는 가중치 경로")
     ap.add_argument("--tracker", default="botsort.yaml", help="추적기 설정 (botsort.yaml / bytetrack.yaml)")
-    ap.add_argument("--classes", default="person,car,truck,bus,motorcycle,bicycle",
-                    help="대상 클래스 이름(쉼표 구분). 'all' 이면 전부")
+    ap.add_argument("--classes", default="auto",
+                    help="대상 클래스 이름(쉼표 구분). auto=물체 배치 파일의 groups 에 있는 것, all=전부")
     ap.add_argument("--conf-low", type=float, default=0.25, help="이 값 미만 탐지는 버림")
     ap.add_argument("--conf-high", type=float, default=0.60, help="확정 기준 신뢰도")
     ap.add_argument("--min-frames", type=int, default=5, help="이보다 적게 보인 물체는 short_track")
@@ -150,18 +159,26 @@ def main() -> None:
     ap.add_argument("--truth-file", help="정답 센서 대신 파일에서 정답을 읽음 (시험용)")
     ap.add_argument("--iou", type=float, default=0.3, help="탐지와 정답을 같은 물체로 볼 최소 겹침 비율")
     ap.add_argument("--sample-interval", type=float, default=5.0, help="미탐·오탐 이미지 저장 간격(초)")
+    ap.add_argument("--fly", nargs="?", const="config/route.json", metavar="ROUTE",
+                    help="자동 비행(scripts/fly_route.py)을 함께 시작하고 비행이 끝나면 종료")
+    ap.add_argument("--save-dataset", metavar="NAME", help="정답 박스를 학습 데이터로 저장 (datasets/NAME/)")
+    ap.add_argument("--dataset-interval", type=float, default=0.5, help="학습 데이터 저장 간격(초)")
+    ap.add_argument("--label", help="이 실행에 붙일 메모 (예: 기본모델, 학습후). 결과 요약에 기록됨")
     ap.add_argument("--out", default="runs", help="결과 폴더")
     ap.add_argument("--no-show", action="store_true", help="창을 띄우지 않음")
     args = ap.parse_args()
 
     from ultralytics import YOLO  # 무거운 import 는 인자 확인 뒤에
 
+    by_label, class_group = load_objects()
     model = YOLO(args.model)
     names = model.names
     class_ids = None
     if args.classes != "all":
-        wanted = {c.strip() for c in args.classes.split(",")}
+        wanted = set(class_group) if args.classes == "auto" else {c.strip() for c in args.classes.split(",")}
         class_ids = [i for i, n in names.items() if n in wanted]
+        if not class_ids:
+            raise SystemExit(f"모델에 대상 클래스가 없습니다. 모델 클래스: {list(names.values())[:10]} ...")
 
     if args.source:
         cam = VideoSource(args.source)
@@ -170,7 +187,6 @@ def main() -> None:
         cam = GzCamera(args.topic)
 
     truth_src = open_truth(args)
-    by_label, class_group = load_objects()
     stats = TruthStats(by_label)
     truth_missing = 0
 
@@ -180,6 +196,20 @@ def main() -> None:
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     sampler = Sampler(run_dir, args.sample_interval)
+
+    dataset = None
+    if args.save_dataset:
+        if truth_src is None:
+            raise SystemExit("--save-dataset 은 정답 센서가 필요합니다 (시뮬을 GT=0 없이 실행).")
+        from dataset import DatasetWriter
+        dataset = DatasetWriter(REPO / "datasets" / args.save_dataset, group_names(), run_dir.name,
+                                interval=args.dataset_interval)
+
+    flight = None
+    if args.fly:
+        route = Path(args.fly) if Path(args.fly).is_absolute() else REPO / args.fly
+        flight = subprocess.Popen([sys.executable, str(REPO / "scripts" / "fly_route.py"), "--route", str(route)])
+    flight_done_at = None
     events_path = run_dir / "events.jsonl"
     print(f"입력: {cam.topic}\n모델: {args.model} / 추적기: {args.tracker}")
     print(f"정답: {truth_src.topic if truth_src else '사용 안 함'}\n기록: {run_dir}/")
@@ -202,7 +232,8 @@ def main() -> None:
             answer = ""
             if "truth" in ev:
                 obj = ev["truth"]["object"]
-                answer = f" -> 정답: {obj}" if obj else " -> 정답 없음(오탐)"
+                kind = FP_KIND_KO.get(ev["truth"].get("kind"), "")
+                answer = f" -> 정답: {obj}" if obj else f" -> 오탐({kind})" if kind else " -> 오탐"
             print(f"[이벤트 #{ev['event_id']}] {ev['class']} {STATUS_KO[ev['status']]}{why} | "
                   f"{ev['duration']:.1f}초 관측, {ev['frames']}프레임, 최고 {ev['max_conf']:.2f}{answer}")
 
@@ -234,16 +265,19 @@ def main() -> None:
                 # 정답 비교 (탐지를 끝낸 뒤에 조회해야 같은 시각의 정답이 도착해 있다)
                 scored = None
                 if truth_src is not None:
-                    gt = truth_src.nearest(sim_t)
+                    gt, gt_dt = truth_src.nearest(sim_t)
                     if gt is None:
                         truth_missing += 1
                     else:
+                        if dataset is not None:
+                            dataset.maybe_save(frame, sim_t, count, gt, gt_dt, by_label)
                         scored = match_frame(gt, detections, by_label, class_group, iou_min=args.iou)
                         stats.add(scored)
                         for e in scored["tp"]:
                             detections[e["det"]]["truth"] = e["name"]
                         for e in scored["fp"]:
                             detections[e["det"]]["truth"] = None
+                            detections[e["det"]]["fp_kind"] = e["kind"]
                             sampler.save("false_alarm", f"id{e['track_id']}_{e['class']}", sim_t, frame,
                                          e["box"], f"FALSE ALARM {e['class']} {e['conf']:.2f} ({e['kind']})", MAGENTA)
                         for e in scored["fn"]:
@@ -288,6 +322,13 @@ def main() -> None:
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
 
+                if flight is not None and flight.poll() is not None:
+                    if flight_done_at is None:
+                        flight_done_at = time.time()
+                    elif time.time() - flight_done_at > 3.0:
+                        print("비행이 끝나 탐지를 종료합니다")
+                        break
+
                 sleep = min_period - (time.time() - t0)
                 if sleep > 0:
                     time.sleep(sleep)
@@ -295,8 +336,21 @@ def main() -> None:
             print("\n중단됨 - 진행 중이던 이벤트를 마무리합니다")
         finally:
             report(agg.flush(), events_log)
+            if flight is not None and flight.poll() is None:
+                # 탐지를 먼저 끝냈으면 드론은 출발점으로 복귀시킨다
+                flight.send_signal(signal.SIGINT)
+                try:
+                    flight.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    flight.terminate()
 
     print(f"\n종료. 확정 {totals['confirmed']}건, 검토 {totals['review']}건, 노이즈 {totals['noise']}건")
+    meta = {"model": args.model, "label": args.label, "conf_low": args.conf_low, "conf_high": args.conf_high,
+            "route": args.fly, "input": cam.topic, "frames": count, "events": totals,
+            "truth_frames": stats.frames if truth_src is not None else None}
+    (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
+    if dataset is not None:
+        print(dataset.summary())
     if truth_src is not None:
         if stats.frames == 0:
             print("정답 센서에서 받은 데이터로 채점한 프레임이 없습니다. "

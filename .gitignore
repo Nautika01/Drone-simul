@@ -5,3 +5,5 @@ runs/
 captures/
 *.pt
 datasets/
+config/active.json
+models/

@@ -1,0 +1,10 @@
+{
+  "_설명": "자동 비행 경로. 좌표는 출발점 기준 미터(east=동쪽, north=북쪽), alt 는 지면 기준 고도. 드론 카메라는 앞을 보므로 모든 지점에서 look_at 쪽을 바라보게 한다. circle 은 look_at 을 중심으로 도는 원이며 각도는 나침반 방위(0=북, 90=동, 시계 방향)다. 나무(동32/북10, 동36/북-14)와 부딪히지 않도록 원의 반경을 정했으니, 물체 배치를 바꾸면 경로도 함께 확인한다.",
+  "look_at": [16, -2],
+  "speed": 3.0,
+  "legs": [
+    {"type": "point", "east": 0, "north": 0, "alt": 3, "hold": 4},
+    {"type": "circle", "radius": 14, "alt": 6, "start_deg": 270, "step_deg": 30, "hold": 1},
+    {"type": "circle", "radius": 32, "alt": 15, "start_deg": 270, "step_deg": 30, "hold": 1}
+  ]
+}
