@@ -44,7 +44,14 @@ def main() -> None:
     if not data.is_file():
         raise SystemExit(f"데이터셋이 없습니다: {data}\n먼저 python3 src/detect.py --fly --save-dataset {args.data}")
     root = data.parent
-    n_train, n_val = count_images(root / "images" / "train"), count_images(root / "images" / "val")
+    def count(split: str) -> int:
+        """이미지 폴더가 있으면 그 안을 세고, 목록 파일(data/merge.py 로 합친 데이터셋)이면 줄 수를 센다."""
+        listing = root / f"{split}.txt"
+        if not (root / "images" / split).is_dir() and listing.is_file():
+            return sum(1 for line in listing.read_text(encoding="utf-8").splitlines() if line.strip())
+        return count_images(root / "images" / split)
+
+    n_train, n_val = count("train"), count("val")
     print(f"데이터셋: {root}  (train {n_train}장, val {n_val}장)")
     if n_train < 20:
         raise SystemExit("학습 이미지가 너무 적습니다(20장 미만). 비행을 더 해서 데이터를 모으세요.")
