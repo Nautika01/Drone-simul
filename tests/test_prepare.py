@@ -1,0 +1,254 @@
+"""데이터 정제 도구(data/prepare.py) 테스트.
+
+중복, 영상 프레임, 잘못된 라벨, 대응 안 되는 클래스가 섞인 가짜 데이터셋을 만들어
+각 단계가 의도대로 걸러내는지 확인한다.
+
+실행:  python3 -m unittest discover tests -v
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import shutil
+import sys
+import tempfile
+import types
+import unittest
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO / "data"))
+
+import prepare  # noqa: E402
+
+
+def picture(seed: int, size=(480, 640)) -> np.ndarray:
+    """서로 뚜렷이 다른 이미지: 무작위 색 배경 + 큰 도형 여러 개."""
+    rng = np.random.default_rng(seed)
+    h, w = size
+    image = np.full((h, w, 3), rng.integers(0, 255, 3), np.uint8)
+    for _ in range(12):
+        x1, y1 = int(rng.integers(0, w - 40)), int(rng.integers(0, h - 40))
+        x2, y2 = x1 + int(rng.integers(40, w // 2)), y1 + int(rng.integers(40, h // 2))
+        cv2.rectangle(image, (x1, y1), (x2, y2), [int(v) for v in rng.integers(0, 255, 3)], -1)
+    return image
+
+
+def add(root: Path, split: str, name: str, image: np.ndarray, label: str | None, ext=".jpg") -> Path:
+    (root / split / "images").mkdir(parents=True, exist_ok=True)
+    (root / split / "labels").mkdir(parents=True, exist_ok=True)
+    path = root / split / "images" / (name + ext)
+    cv2.imwrite(str(path), image)
+    if label is not None:
+        (root / split / "labels" / (name + ".txt")).write_text(label, encoding="utf-8")
+    return path
+
+
+def data_yaml(root: Path, project: str, names: list[str]) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "data.yaml").write_text(
+        f"train: ../train/images\nval: ../valid/images\nnc: {len(names)}\nnames: {json.dumps(names)}\n"
+        f"roboflow:\n  workspace: w\n  project: {project}\n  version: 1\n  license: CC BY 4.0\n"
+        f"  url: https://universe.roboflow.com/w/{project}/dataset/1\n", encoding="utf-8")
+
+
+BOX = "0.5 0.5 0.3 0.2\n"
+
+
+class PrepareEndToEnd(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp())
+        zips = cls.tmp / "zips"
+        zips.mkdir()
+
+        # --- 주력: 3클래스, 여러 가지 문제를 섞어 둔다
+        main = cls.tmp / "build" / "main"
+        data_yaml(main, "drone-tbxzo", ["Fixed-Wing-Drones", "Fixed-Wing-Hybrid-VTOL-Drone", "Multi-Rotor-Drone"])
+        for i in range(30):
+            split = ("train", "valid", "test")[i % 3]
+            add(main, split, f"img{i:03d}_jpg.rf.{i:08x}", picture(i), f"{i % 3} 0.5 0.5 0.3 0.2\n")
+        base = picture(0)
+        shutil.copy2(main / "train" / "images" / "img000_jpg.rf.00000000.jpg",
+                     main / "train" / "images" / "copy_of_img000_jpg.rf.aaaa.jpg")           # 완전 중복
+        (main / "train" / "labels" / "copy_of_img000_jpg.rf.aaaa.txt").write_text("0 " + BOX)
+        add(main, "valid", "resized_img000_jpg.rf.bbbb", cv2.resize(base, (320, 240)), "0 " + BOX)  # 비슷한 이미지
+        add(main, "train", "bad_class_jpg.rf.cccc", picture(100), "7 " + BOX)                 # 없는 클래스 번호
+        add(main, "train", "zero_area_jpg.rf.dddd", picture(101), "0 0.5 0.5 0.0 0.2\n1 " + BOX)  # 넓이 0 + 정상
+        add(main, "train", "polygon_jpg.rf.eeee", picture(102), "2 0.2 0.2 0.6 0.2 0.6 0.5 0.2 0.5\n")  # 다각형
+        add(main, "train", "no_label_jpg.rf.ffff", picture(103), None)                        # 라벨 파일 없음
+        add(main, "train", "tiny_jpg.rf.1111", picture(104), "0 0.5 0.5 0.004 0.004\n")       # 너무 작은 박스
+        add(main, "train", "background_jpg.rf.2222", picture(105), "")                        # 배경(빈 라벨)
+        (main / "train" / "images" / "broken_jpg.rf.3333.jpg").write_bytes(b"not an image")   # 깨진 파일
+        (main / "train" / "labels" / "broken_jpg.rf.3333.txt").write_text("0 " + BOX)
+        with zipfile.ZipFile(zips / "Drone.v1i.yolov8.zip", "w") as zf:                        # zip 으로 넣는다
+            for f in main.rglob("*"):
+                if f.is_file():
+                    zf.write(f, f.relative_to(main))
+
+        # --- FPV: 영상 두 개에서 뽑은 프레임. 프레임마다 장면이 조금씩 달라진다
+        fpv = zips / "fpv_unzipped"
+        data_yaml(fpv, "fpv-drone-dataset", ["Drone"])
+        for video, seed in (("clipA", 200), ("clipB", 300)):
+            for frame in range(50):
+                add(fpv, "train", f"{video}_mp4-{frame:04d}_jpg.rf.{frame:04x}", picture(seed + frame), "0 " + BOX)
+        shutil.copy2(main / "valid" / "images" / "img001_jpg.rf.00000001.jpg",
+                     fpv / "train" / "images" / "stolen_jpg.rf.9999.jpg")                     # 다른 출처와 중복
+        (fpv / "train" / "labels" / "stolen_jpg.rf.9999.txt").write_text("0 " + BOX)
+
+        # --- Letspro: 외부 시험용. Single-Rotor 는 버리는 클래스
+        lets = zips / "letspro_unzipped"
+        data_yaml(lets, "drone-dqeaq", ["Fixed-wing drone", "Hexacopter drone", "Quadcopter drone", "Single-Rotor drone"])
+        for i in range(8):
+            add(lets, "train", f"lp{i}_jpg.rf.{i:04x}", picture(400 + i), f"{i % 4} 0.5 0.5 0.4 0.4\n")
+
+        # --- 설정에 없는 데이터셋: 규칙으로만 대응한다
+        other = zips / "mystery_unzipped"
+        data_yaml(other, "mystery-set", ["bird", "aeroplane"])
+        add(other, "train", "m0_jpg.rf.0", picture(500), "0 " + BOX)             # 새: 대응 없음
+        add(other, "train", "m1_jpg.rf.1", picture(501), "1 " + BOX)             # 비행기: 규칙으로 고정익
+        add(other, "train", "m2_jpg.rf.2", picture(502), "1 " + BOX + "0 0.2 0.2 0.1 0.1\n")  # 섞여 있음
+
+        cls.out = cls.tmp / "out"
+        cls.args = types.SimpleNamespace(
+            zips=str(zips), out=str(cls.out), raw=str(cls.tmp / "raw"), config=str(prepare.CONFIG),
+            near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
+            review_samples=12, seed=0)
+        cls.summary = prepare.run(cls.args)
+        with (cls.out / "manifest.csv").open(encoding="utf-8-sig") as f:
+            cls.rows = list(csv.DictReader(f))
+        cls.by_file = {r["original_file"]: r for r in cls.rows}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def status(self, prefix: str) -> tuple[str, str]:
+        row = next(r for name, r in self.by_file.items() if name.startswith(prefix))
+        return row["status"], row["reason"]
+
+    def test_format_problems_are_caught(self):
+        self.assertEqual(self.status("no_label"), ("drop", "label_file_missing"))
+        self.assertEqual(self.status("tiny"), ("drop", "only_tiny_boxes"))
+        self.assertNotIn("broken_jpg.rf.3333.jpg", self.by_file)             # 깨진 파일은 읽는 단계에서 빠진다
+        self.assertEqual(self.status("bad_class")[0], "keep")                # 잘못된 줄만 빠지고 배경으로 남는다
+        self.assertEqual(self.by_file["bad_class_jpg.rf.cccc.jpg"]["boxes"], "0")
+        self.assertEqual(self.by_file["zero_area_jpg.rf.dddd.jpg"]["boxes"], "1")
+        self.assertEqual(self.by_file["polygon_jpg.rf.eeee.jpg"]["classes"], "multirotor")
+        self.assertEqual(self.status("background"), ("keep", ""))
+        report = (self.out / "report.md").read_text(encoding="utf-8")
+        for word in ("unreadable_image 1", "class_id_out_of_range 1", "zero_area_box 1", "polygon_converted 1"):
+            self.assertIn(word, report)
+
+    def test_duplicates_are_removed(self):
+        # 완전히 같은 두 파일 중 하나만 남는다 (어느 쪽이 남는지는 중요하지 않다)
+        pair = sorted([self.status("copy_of_img000"), self.status("img000_jpg")])
+        self.assertEqual(pair, [("drop", "exact_duplicate"), ("keep", "")])
+        self.assertEqual(self.status("resized_img000"), ("drop", "near_duplicate"))   # 해상도가 낮은 쪽이 빠진다
+        # 다른 출처에 있는 같은 이미지는 우선순위가 낮은 쪽이 빠진다
+        self.assertEqual(self.status("stolen"), ("drop", "exact_duplicate"))
+        self.assertEqual(self.status("img001_jpg"), ("keep", ""))
+
+    def test_video_frames_are_thinned_and_kept_together(self):
+        for video in ("clipA", "clipB"):
+            frames = [r for name, r in self.by_file.items() if name.startswith(video)]
+            kept = [r for r in frames if r["status"] == "keep"]
+            self.assertEqual(len(frames), 50)
+            self.assertEqual(len(kept), 20)                                   # 영상당 최대 20장
+            self.assertEqual(len({r["split"] for r in kept}), 1)              # 한 영상은 한쪽에만
+            self.assertEqual(Counter(r["reason"] for r in frames)["video_frame_thinned"], 30)
+
+    def test_class_mapping(self):
+        report = (self.out / "report.md").read_text(encoding="utf-8")
+        self.assertIn("| drone-tbxzo | Fixed-Wing-Hybrid-VTOL-Drone | vtol | 규칙 |", report)
+        self.assertIn("| drone-tbxzo | Fixed-Wing-Drones | fixed_wing | 규칙 |", report)
+        self.assertIn("| fpv-drone-dataset | Drone | multirotor | 지정 |", report)
+        self.assertIn("| drone-dqeaq | Single-Rotor drone | **버림** | 지정 |", report)
+        self.assertIn("| mystery-set | bird | **버림** | 대응 없음 |", report)
+        self.assertEqual(self.status("m0_"), ("drop", "only_unmapped_classes"))
+        self.assertEqual(self.status("m1_"), ("keep", ""))
+        self.assertEqual(self.status("m2_"), ("drop", "contains_unmapped_class"))   # 라벨 없는 물체가 남으면 안 된다
+        self.assertEqual(self.by_file["m1_jpg.rf.1.jpg"]["classes"], "fixed_wing")
+
+    def test_test_role_source_goes_entirely_to_test(self):
+        lets = [r for r in self.rows if r["source"] == "drone-dqeaq"]
+        kept = [r for r in lets if r["status"] == "keep"]
+        self.assertEqual(len(lets), 8)
+        self.assertEqual(len(kept), 6)                                        # Single-Rotor 2장 제외
+        self.assertEqual({r["split"] for r in kept}, {"test"})
+
+    def test_output_dataset_is_consistent(self):
+        kept = [r for r in self.rows if r["status"] == "keep"]
+        self.assertEqual(self.summary["kept"], len(kept))
+        self.assertEqual(self.summary["received"], len(self.rows))
+        for r in kept:
+            image = self.out / "images" / r["split"] / r["output_file"]
+            label = self.out / "labels" / r["split"] / (Path(r["output_file"]).stem + ".txt")
+            self.assertTrue(image.is_file() and label.is_file(), r["output_file"])
+            for line in label.read_text().splitlines():
+                cls, *xywh = line.split()
+                self.assertIn(int(cls), (0, 1, 2))
+                self.assertTrue(all(0 <= float(v) <= 1 for v in xywh))
+        n_images = sum(1 for _ in (self.out / "images").rglob("*.jpg"))
+        self.assertEqual(n_images, len(kept))
+        self.assertEqual(len({r["output_file"] for r in kept}), len(kept))    # 이름 충돌 없음
+        yaml_text = (self.out / "data.yaml").read_text()
+        self.assertIn("0: fixed_wing", yaml_text)
+        self.assertIn("2: vtol", yaml_text)
+        self.assertTrue(any((self.out / "review").glob("drone-tbxzo__vtol.jpg")))
+        self.assertEqual(self.summary["similar_to_train"], {"val": 0, "test": 0})
+
+    def test_rerun_gives_same_split(self):
+        before = {r["original_file"]: (r["status"], r["split"]) for r in self.rows}
+        prepare.run(self.args)
+        with (self.out / "manifest.csv").open(encoding="utf-8-sig") as f:
+            after = {r["original_file"]: (r["status"], r["split"]) for r in csv.DictReader(f)}
+        self.assertEqual(before, after)
+
+
+class PrepareUnits(unittest.TestCase):
+    def test_original_stem_and_video_group(self):
+        self.assertEqual(prepare.original_stem("flight1_mp4-0034_jpg.rf.3f9a2b.jpg"), "flight1_mp4-0034")
+        self.assertEqual(prepare.original_stem("IMG_2022_png.rf.abc.png"), "IMG_2022")
+        self.assertEqual(prepare.video_group("flight1_mp4-0034"), "flight1")
+        self.assertEqual(prepare.video_group("dji-video.mov-12"), "dji-video")
+        self.assertIsNone(prepare.video_group("IMG_20220527_153839"))
+
+    def test_dhash_survives_resize_and_compression(self):
+        image = cv2.cvtColor(picture(7), cv2.COLOR_BGR2GRAY)
+        small = cv2.resize(image, (200, 200))                                 # 비율까지 바뀐 경우
+        ok, encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 40])
+        recompressed = cv2.imdecode(encoded, cv2.IMREAD_GRAYSCALE)
+        other = cv2.cvtColor(picture(8), cv2.COLOR_BGR2GRAY)
+        h = prepare.dhash(image)
+        self.assertLessEqual((h ^ prepare.dhash(small)).bit_count(), 5)
+        self.assertLessEqual((h ^ prepare.dhash(recompressed)).bit_count(), 5)
+        self.assertGreater((h ^ prepare.dhash(other)).bit_count(), 10)
+
+    def test_clustering_matches_brute_force(self):
+        rng = np.random.default_rng(3)
+        hashes = [int(v) for v in rng.integers(0, 2 ** 63, 300)]
+        for i in range(0, 300, 5):                                            # 일부는 몇 비트만 다른 사본
+            flips = rng.choice(64, size=int(rng.integers(1, 8)), replace=False)
+            copy = hashes[i]
+            for bit in flips:
+                copy ^= 1 << int(bit)
+            hashes.append(copy)
+        for distance in (3, 5, 10):
+            clusters = prepare.near_duplicate_clusters(hashes, distance)
+            for i in range(len(hashes)):
+                for j in range(i + 1, len(hashes)):
+                    if (hashes[i] ^ hashes[j]).bit_count() <= distance:
+                        self.assertEqual(clusters[i], clusters[j], (distance, i, j))
+            self.assertEqual(prepare.similar_across(hashes[:300], hashes[300:], distance),
+                             sum(any((a ^ b).bit_count() <= distance for b in hashes[300:]) for a in hashes[:300]))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+"""공개 데이터셋(Roboflow YOLOv8 zip) 여러 개를 점검·정제해 학습용 데이터셋 하나로 만든다.
+
+하는 일 (순서대로):
+  1. zip 풀기, 어떤 데이터셋인지 식별 (zip 안 data.yaml 의 roboflow.project)
+  2. 형식 점검: 깨진 이미지, 라벨 없는 이미지, 잘못된 좌표·클래스 번호, 넓이 0 박스
+  3. 클래스 통일: data/sources.json 의 규칙으로 목표 클래스에 대응, 대응 안 되는 것은 버리고 기록
+  4. 중복 제거: 완전히 같은 파일, 거의 같은 이미지(크기·압축만 다른 것), 영상 프레임 솎아내기
+  5. 라벨 통계: 클래스별 장수, 박스 크기 분포, 화면을 덮는 박스 비율 등
+  6. 분할: 같은 영상·비슷한 이미지 묶음이 학습/검증/시험 중 한쪽에만 들어가게 나눔
+  7. 결과 쓰기: 정제된 데이터셋, 이미지별 처리 내역(manifest.csv), 리포트(report.md),
+     사람이 눈으로 확인할 검토용 이미지(review/)
+
+사용 예:
+  python3 data/prepare.py --zips /mnt/c/Users/이름/Downloads/roboflow
+  python3 data/prepare.py --zips ~/zips --out datasets/aircraft_v1 --max-per-video 30
+
+원본 zip 은 건드리지 않는다. 결과 폴더는 실행할 때마다 새로 만든다.
+끝나면 report.md 를 읽고, review/ 의 이미지에서 박스와 클래스가 맞는지 눈으로 확인한다.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import json
+import random
+import re
+import shutil
+import zipfile
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+REPO = Path(__file__).resolve().parents[1]
+CONFIG = Path(__file__).resolve().parent / "sources.json"
+IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
+SPLIT_ALIASES = {"train": "train", "valid": "val", "val": "val", "test": "test"}
+VIDEO_PATTERN = re.compile(r"^(?P<video>.+?)[_.-](?:mp4|mov|avi|mkv|webm|m4v)[-_]?(?P<frame>\d+)", re.I)
+SIZE_BUCKETS = [("작음(<32px)", 0, 32), ("중간(32~96px)", 32, 96), ("큼(>=96px)", 96, 10 ** 9)]
+REASON_KO = {"label_file_missing": "라벨 파일 없음", "only_unmapped_classes": "대응 안 되는 클래스만 있음",
+             "contains_unmapped_class": "대응 안 되는 클래스가 섞여 있음", "exact_duplicate": "완전히 같은 파일",
+             "near_duplicate": "거의 같은 이미지", "video_frame_thinned": "영상 프레임 솎아냄",
+             "only_tiny_boxes": "너무 작은 박스만 있음"}
+
+
+# ---------------------------------------------------------------- 읽기
+
+def parse_data_yaml(path: Path) -> dict:
+    """data.yaml 에서 클래스 이름과 Roboflow 정보를 읽는다."""
+    import yaml
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    names = data.get("names", [])
+    if isinstance(names, dict):
+        names = [names[k] for k in sorted(names)]
+    return {"names": [str(n) for n in names], "roboflow": data.get("roboflow") or {}}
+
+
+def original_stem(filename: str) -> str:
+    """Roboflow 가 붙인 '.rf.<해시>' 와 '_jpg' 꼬리를 떼어 원래 파일 이름을 되찾는다."""
+    stem = Path(filename).stem
+    stem = re.sub(r"\.rf\.[0-9a-zA-Z]+$", "", stem)
+    return re.sub(r"_(jpg|jpeg|png|bmp|webp)$", "", stem, flags=re.I)
+
+
+def video_group(stem: str) -> str | None:
+    """영상에서 뽑은 프레임이면 영상 이름을 돌려준다 (예: 'flight1_mp4-0034' -> 'flight1')."""
+    m = VIDEO_PATTERN.match(stem)
+    return m.group("video") if m else None
+
+
+def dhash(gray: np.ndarray) -> int:
+    """지각 해시(64비트). 크기를 줄이고 옆 칸과 밝기를 비교한다. 크기·압축이 달라도 거의 같은 값이 나온다."""
+    small = cv2.resize(gray, (9, 8), interpolation=cv2.INTER_AREA).astype(np.int16)
+    bits = (small[:, 1:] > small[:, :-1]).flatten()
+    value = 0
+    for bit in bits:
+        value = (value << 1) | int(bit)
+    return value
+
+
+def read_labels(path: Path, n_classes: int) -> tuple[list[tuple[int, float, float, float, float]], Counter]:
+    """YOLO 라벨을 읽어 (클래스, x1, y1, x2, y2: 0~1) 목록과 문제 건수를 돌려준다. 다각형은 박스로 바꾼다."""
+    boxes, issues = [], Counter()
+    if not path.is_file():
+        issues["label_file_missing"] += 1
+        return boxes, issues
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        try:
+            cls = int(float(parts[0]))
+            values = [float(v) for v in parts[1:]]
+        except ValueError:
+            issues["unparseable_row"] += 1
+            continue
+        if not all(np.isfinite(values)):
+            issues["unparseable_row"] += 1
+            continue
+        if len(values) == 4:
+            cx, cy, w, h = values
+            x1, y1, x2, y2 = cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2
+        elif len(values) >= 6 and len(values) % 2 == 0:
+            xs, ys = values[0::2], values[1::2]
+            x1, y1, x2, y2 = min(xs), min(ys), max(xs), max(ys)
+            issues["polygon_converted"] += 1
+        else:
+            issues["wrong_column_count"] += 1
+            continue
+        if not 0 <= cls < n_classes:
+            issues["class_id_out_of_range"] += 1
+            continue
+        if min(x1, y1) < -0.01 or max(x2, y2) > 1.01:
+            issues["box_out_of_bounds_clipped"] += 1
+        x1, y1, x2, y2 = max(0.0, x1), max(0.0, y1), min(1.0, x2), min(1.0, y2)
+        if x2 - x1 <= 0 or y2 - y1 <= 0:
+            issues["zero_area_box"] += 1
+            continue
+        boxes.append((cls, x1, y1, x2, y2))
+    return boxes, issues
+
+
+def extract_sources(zips_dir: Path, raw_dir: Path) -> list[Path]:
+    """zip 을 raw_dir 아래에 풀고, 풀린 폴더 목록을 돌려준다. 이미 풀린 폴더도 받아들인다."""
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    roots = []
+    for item in sorted(zips_dir.iterdir()):
+        if item.suffix.lower() == ".zip":
+            target = raw_dir / re.sub(r"[^0-9A-Za-z._-]+", "_", item.stem)
+            if not target.exists():
+                print(f"  압축 푸는 중: {item.name}")
+                with zipfile.ZipFile(item) as zf:
+                    for member in zf.infolist():
+                        # zip 안의 경로가 대상 폴더 밖을 가리키면 풀지 않는다
+                        dest = (target / member.filename).resolve()
+                        if not str(dest).startswith(str(target.resolve())):
+                            raise SystemExit(f"zip 안에 수상한 경로가 있습니다: {member.filename}")
+                    zf.extractall(target)
+            roots.append(target)
+        elif item.is_dir() and any(item.rglob("data.yaml")):
+            roots.append(item)
+    return roots
+
+
+def scan_source(root: Path, config: dict) -> tuple[dict, list[dict], Counter]:
+    """풀린 데이터셋 하나를 훑어 이미지별 정보를 모은다."""
+    yaml_path = next(iter(sorted(root.rglob("data.yaml"))), None)
+    if yaml_path is None:
+        raise SystemExit(f"data.yaml 이 없습니다: {root}")
+    meta = parse_data_yaml(yaml_path)
+    base = yaml_path.parent
+    project = str(meta["roboflow"].get("project") or root.name)
+    known = config["sources"].get(project)
+    info = {"key": project, "root": str(root), "names": meta["names"],
+            "version": meta["roboflow"].get("version"),
+            "license_in_zip": meta["roboflow"].get("license"), "known": known is not None,
+            **({"title": project, "role": "train", "priority": 99, "url": meta["roboflow"].get("url", ""),
+                "license": meta["roboflow"].get("license", "미확인")} | (known or {}))}
+
+    items, issues = [], Counter()
+    for image_path in sorted(p for p in base.rglob("*") if p.suffix.lower() in IMAGE_EXT):
+        parts = [p.lower() for p in image_path.relative_to(base).parts]
+        split = next((SPLIT_ALIASES[p] for p in parts if p in SPLIT_ALIASES), "train")
+        label_dir = image_path.parent.parent / "labels" if image_path.parent.name == "images" else image_path.parent
+        label_path = label_dir / (image_path.stem + ".txt")
+        image = cv2.imread(str(image_path), cv2.IMREAD_COLOR)
+        if image is None:
+            issues["unreadable_image"] += 1
+            continue
+        h, w = image.shape[:2]
+        boxes, label_issues = read_labels(label_path, len(meta["names"]))
+        issues.update(label_issues)
+        stem = original_stem(image_path.name)
+        items.append({"source": project, "path": image_path, "orig_split": split, "w": w, "h": h,
+                      "stem": stem, "video": video_group(stem),
+                      "md5": hashlib.md5(image_path.read_bytes()).hexdigest(),
+                      "dhash": dhash(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)),
+                      "raw_boxes": boxes, "label_missing": bool(label_issues["label_file_missing"]),
+                      "status": "keep", "reason": ""})
+    return info, items, issues
+
+
+# ---------------------------------------------------------------- 정제
+
+def map_class(name: str, source_info: dict, config: dict) -> tuple[str | None, str]:
+    """원본 클래스 이름을 목표 클래스로. (목표 클래스 또는 None, 적용된 근거)"""
+    lowered = name.strip().lower()
+    overrides = {k.lower(): v for k, v in (source_info.get("class_map") or {}).items()}
+    if lowered in overrides:
+        return overrides[lowered], "지정"
+    for rule in config["rules"]:
+        if any(keyword in lowered for keyword in rule["keywords"]):
+            return rule["class"], "규칙"
+    return None, "대응 없음"
+
+
+def apply_class_mapping(items: list[dict], infos: dict, config: dict) -> dict:
+    """각 이미지의 박스를 목표 클래스로 바꾼다. 대응표(리포트용)를 돌려준다."""
+    classes = config["classes"]
+    table = {}
+    for key, info in infos.items():
+        table[key] = {name: map_class(name, info, config) for name in info["names"]}
+    for it in items:
+        mapping = table[it["source"]]
+        names = infos[it["source"]]["names"]
+        boxes, dropped = [], 0
+        for cls, x1, y1, x2, y2 in it["raw_boxes"]:
+            target, _ = mapping[names[cls]]
+            if target in classes:
+                boxes.append((classes.index(target), x1, y1, x2, y2))
+            else:
+                dropped += 1
+        it["boxes"], it["dropped_boxes"] = boxes, dropped
+        if it["label_missing"]:
+            it["status"], it["reason"] = "drop", "label_file_missing"
+        elif dropped and not boxes:
+            # 버린 클래스의 물체만 있는 이미지: 배경으로 쓰면 '물체가 있는데 없다'고 가르치게 된다
+            it["status"], it["reason"] = "drop", "only_unmapped_classes"
+        elif dropped:
+            it["status"], it["reason"] = "drop", "contains_unmapped_class"
+    return table
+
+
+def drop_tiny_boxes(items: list[dict], min_px: float) -> int:
+    removed = 0
+    for it in items:
+        if it["status"] != "keep":
+            continue
+        kept = [b for b in it["boxes"] if min((b[3] - b[1]) * it["w"], (b[4] - b[2]) * it["h"]) >= min_px]
+        if len(kept) != len(it["boxes"]):
+            removed += len(it["boxes"]) - len(kept)
+            if not kept:
+                it["status"], it["reason"] = "drop", "only_tiny_boxes"
+            it["boxes"] = kept
+    return removed
+
+
+class UnionFind:
+    def __init__(self, n: int):
+        self.parent = list(range(n))
+
+    def find(self, i: int) -> int:
+        while self.parent[i] != i:
+            self.parent[i] = self.parent[self.parent[i]]
+            i = self.parent[i]
+        return i
+
+    def union(self, a: int, b: int) -> None:
+        ra, rb = self.find(a), self.find(b)
+        if ra != rb:
+            self.parent[max(ra, rb)] = min(ra, rb)
+
+
+def near_duplicate_clusters(hashes: list[int], max_distance: int) -> list[int]:
+    """지각 해시가 max_distance 비트 이내로 다른 것끼리 묶는다. 각 항목의 묶음 번호를 돌려준다.
+
+    전부 서로 비교하면 너무 느리므로, 64비트를 (max_distance+1) 조각으로 나눠 조각 하나라도 같은 것끼리만 비교한다
+    (비둘기집 원리: 다른 비트가 max_distance 개 이하면 적어도 한 조각은 완전히 같다).
+    """
+    uf = UnionFind(len(hashes))
+    by_value = defaultdict(list)
+    for i, value in enumerate(hashes):
+        by_value[value].append(i)
+    for same in by_value.values():
+        for other in same[1:]:
+            uf.union(same[0], other)
+    unique = list(by_value)
+    chunks = max_distance + 1
+    bounds = [round(64 * k / chunks) for k in range(chunks + 1)]
+    for lo, hi in zip(bounds, bounds[1:]):
+        mask = (1 << (hi - lo)) - 1
+        buckets = defaultdict(list)
+        for value in unique:
+            buckets[(value >> lo) & mask].append(value)
+        for bucket in buckets.values():
+            for a_i, a in enumerate(bucket):
+                for b in bucket[a_i + 1:]:
+                    if (a ^ b).bit_count() <= max_distance:
+                        uf.union(by_value[a][0], by_value[b][0])
+    return [uf.find(i) for i in range(len(hashes))]
+
+
+def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video: int,
+                scene_distance: int = 10, max_scene: int = 200) -> dict:
+    """중복을 표시하고, 분할에 쓸 묶음(group)을 붙인다.
+
+    묶음은 '같이 움직여야 하는 이미지들'이다. 같은 영상의 프레임, 그리고 중복까지는 아니지만 꽤 비슷한 이미지
+    (지각 해시가 scene_distance 비트 이내)를 한 묶음으로 본다. 묶음이 학습/시험에 나뉘어 들어가면 시험 점수가 부풀려진다.
+    """
+    alive = [it for it in items if it["status"] == "keep"]
+
+    def rank(it: dict):
+        # 남길 이미지 고르기: 우선순위 높은 출처, 그다음 해상도가 큰 것
+        return (infos[it["source"]]["priority"], -(it["w"] * it["h"]), str(it["path"]))
+
+    by_md5 = defaultdict(list)
+    for it in alive:
+        by_md5[it["md5"]].append(it)
+    for same in by_md5.values():
+        for extra in sorted(same, key=rank)[1:]:
+            extra["status"], extra["reason"] = "drop", "exact_duplicate"
+
+    alive = [it for it in alive if it["status"] == "keep"]
+    by_cluster = defaultdict(list)
+    for it, cluster in zip(alive, near_duplicate_clusters([it["dhash"] for it in alive], max_distance)):
+        by_cluster[cluster].append(it)
+    for members in by_cluster.values():
+        for extra in sorted(members, key=rank)[1:]:
+            extra["status"], extra["reason"] = "drop", "near_duplicate"
+
+    # 영상 프레임 솎아내기: 영상 하나에서 고르게 max_per_video 장만 남긴다
+    alive = [it for it in alive if it["status"] == "keep"]
+    by_video = defaultdict(list)
+    for it in alive:
+        if it["video"]:
+            by_video[(it["source"], it["video"])].append(it)
+    if max_per_video > 0:
+        for frames in by_video.values():
+            if len(frames) > max_per_video:
+                frames.sort(key=lambda it: it["stem"])
+                step = len(frames) / max_per_video
+                keep = {id(frames[int(k * step)]) for k in range(max_per_video)}
+                for it in frames:
+                    if id(it) not in keep:
+                        it["status"], it["reason"] = "drop", "video_frame_thinned"
+
+    # 묶음 붙이기
+    alive = [it for it in alive if it["status"] == "keep"]
+    scenes = defaultdict(list)
+    for it, cluster in zip(alive, near_duplicate_clusters([it["dhash"] for it in alive], scene_distance)):
+        scenes[cluster].append(it)
+    too_big = 0
+    for cluster, members in scenes.items():
+        # 비슷한 것끼리 사슬처럼 이어져 지나치게 커진 묶음(예: 빈 하늘 사진들)은 풀어 준다
+        oversized = len(members) > max_scene
+        too_big += len(members) if oversized else 0
+        for it in members:
+            if it["video"]:
+                it["group"] = f"{it['source']}::video::{it['video']}"
+            elif oversized or len(members) == 1:
+                it["group"] = f"{it['source']}::{it['stem']}"
+            else:
+                it["group"] = f"scene::{cluster}"
+    # 한 장면 묶음 안에 영상 프레임이 섞여 있으면 그 장면 전체를 그 영상 묶음에 합친다
+    for members in scenes.values():
+        videos = sorted({it["group"] for it in members if it["video"]})
+        if videos and len(members) <= max_scene:
+            for it in members:
+                it["group"] = videos[0]
+    return {"oversized_scene_images": too_big}
+
+
+def similar_across(a: list[int], b: list[int], distance: int) -> int:
+    """a 의 해시 가운데, b 에 distance 비트 이내로 비슷한 것이 있는 개수."""
+    if not a or not b:
+        return 0
+    chunks = distance + 1
+    bounds = [round(64 * k / chunks) for k in range(chunks + 1)]
+    b_unique = list(set(b))
+    hit = set()
+    for lo, hi in zip(bounds, bounds[1:]):
+        mask = (1 << (hi - lo)) - 1
+        buckets = defaultdict(list)
+        for value in b_unique:
+            buckets[(value >> lo) & mask].append(value)
+        for value in set(a) - hit:
+            for other in buckets.get((value >> lo) & mask, ()):
+                if (value ^ other).bit_count() <= distance:
+                    hit.add(value)
+                    break
+    return sum(value in hit for value in a)
+
+
+def assign_splits(items: list[dict], infos: dict, val_ratio: float, test_ratio: float) -> None:
+    """묶음 단위로 학습/검증/시험을 정한다. 같은 묶음은 반드시 같은 쪽으로 간다."""
+    for it in items:
+        if it["status"] != "keep":
+            continue
+        if infos[it["source"]]["role"] == "test":
+            it["split"] = "test"
+            continue
+        # 묶음 이름의 해시로 정하면 다시 실행해도 같은 결과가 나온다
+        bucket = int(hashlib.md5(it["group"].encode("utf-8")).hexdigest(), 16) % 10000 / 10000
+        it["split"] = "test" if bucket < test_ratio else "val" if bucket < test_ratio + val_ratio else "train"
+
+
+# ---------------------------------------------------------------- 통계·출력
+
+def box_stats(items: list[dict], classes: list[str]) -> dict:
+    stats = {"images": 0, "background": 0, "boxes": Counter(), "images_with": Counter(),
+             "sizes": Counter(), "full_frame": 0, "square": 0}
+    for it in items:
+        stats["images"] += 1
+        stats["square"] += it["w"] == it["h"]
+        if not it["boxes"]:
+            stats["background"] += 1
+        for cls in {b[0] for b in it["boxes"]}:
+            stats["images_with"][classes[cls]] += 1
+        for cls, x1, y1, x2, y2 in it["boxes"]:
+            stats["boxes"][classes[cls]] += 1
+            size = ((x2 - x1) * it["w"] * (y2 - y1) * it["h"]) ** 0.5
+            stats["sizes"][next(name for name, lo, hi in SIZE_BUCKETS if lo <= size < hi)] += 1
+            stats["full_frame"] += (x2 - x1) * (y2 - y1) > 0.8
+    return stats
+
+
+def write_dataset(items: list[dict], out: Path, classes: list[str]) -> None:
+    for split in ("train", "val", "test"):
+        (out / "images" / split).mkdir(parents=True, exist_ok=True)
+        (out / "labels" / split).mkdir(parents=True, exist_ok=True)
+    used = Counter()
+    for it in items:
+        if it["status"] != "keep":
+            continue
+        base = re.sub(r"[^0-9A-Za-z._-]+", "_", f"{it['source']}__{it['stem']}")[:150]
+        used[base] += 1
+        name = base if used[base] == 1 else f"{base}_{used[base]}"
+        it["out_name"] = name + it["path"].suffix.lower()
+        shutil.copy2(it["path"], out / "images" / it["split"] / it["out_name"])
+        lines = [f"{cls} {(x1 + x2) / 2:.6f} {(y1 + y2) / 2:.6f} {x2 - x1:.6f} {y2 - y1:.6f}"
+                 for cls, x1, y1, x2, y2 in it["boxes"]]
+        (out / "labels" / it["split"] / (name + ".txt")).write_text(
+            "\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    yaml_lines = [f"path: {out.resolve()}", "train: images/train", "val: images/val", "test: images/test", "names:"]
+    yaml_lines += [f"  {i}: {name}" for i, name in enumerate(classes)]
+    (out / "data.yaml").write_text("\n".join(yaml_lines) + "\n", encoding="utf-8")
+
+
+def write_manifest(items: list[dict], out: Path, classes: list[str]) -> None:
+    with (out / "manifest.csv").open("w", newline="", encoding="utf-8-sig") as f:
+        writer = csv.writer(f)
+        writer.writerow(["source", "original_file", "status", "reason", "split", "group", "output_file",
+                         "width", "height", "boxes", "classes"])
+        for it in items:
+            present = sorted({classes[b[0]] for b in it.get("boxes", [])})
+            writer.writerow([it["source"], it["path"].name, it["status"], it["reason"], it.get("split", ""),
+                             it.get("group", ""), it.get("out_name", ""), it["w"], it["h"],
+                             len(it.get("boxes", [])), " ".join(present)])
+
+
+def write_review_sheets(items: list[dict], out: Path, classes: list[str], per_sheet: int, seed: int) -> list[str]:
+    """출처·클래스별로 무작위 표본에 박스를 그려 한 장으로 모은다. 사람이 라벨을 눈으로 확인하는 용도."""
+    review = out / "review"
+    review.mkdir(parents=True, exist_ok=True)
+    colors = [(60, 200, 60), (0, 150, 255), (230, 80, 200), (200, 200, 0)]
+    rng = random.Random(seed)
+    written = []
+    by_key = defaultdict(list)
+    for it in items:
+        if it["status"] == "keep":
+            for cls in {b[0] for b in it["boxes"]}:
+                by_key[(it["source"], classes[cls])].append(it)
+    cell_w, cell_h, cols = 240, 180, 8
+    for (source, cls_name), members in sorted(by_key.items()):
+        sample = rng.sample(members, min(per_sheet, len(members)))
+        rows = (len(sample) + cols - 1) // cols
+        sheet = np.full((rows * cell_h, cols * cell_w, 3), 30, np.uint8)
+        for i, it in enumerate(sample):
+            image = cv2.imread(str(it["path"]))
+            if image is None:
+                continue
+            cell = cv2.resize(image, (cell_w, cell_h), interpolation=cv2.INTER_AREA)
+            for cls, x1, y1, x2, y2 in it["boxes"]:  # 줄인 뒤에 그려야 선이 또렷하다
+                cv2.rectangle(cell, (int(x1 * cell_w), int(y1 * cell_h)), (int(x2 * cell_w), int(y2 * cell_h)),
+                              colors[cls % len(colors)], 2)
+            r, c = divmod(i, cols)
+            sheet[r * cell_h:(r + 1) * cell_h, c * cell_w:(c + 1) * cell_w] = cell
+        name = f"{re.sub(r'[^0-9A-Za-z._-]+', '_', source)}__{cls_name}.jpg"
+        cv2.imwrite(str(review / name), sheet)
+        written.append(name)
+    return written
+
+
+def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_issues: dict,
+                 mapping: dict, args, tiny_removed: int, sheets: list[str], leak: dict,
+                 dedup_info: dict) -> list[str]:
+    classes = config["classes"]
+    kept = [it for it in items if it["status"] == "keep"]
+    lines = ["# 데이터 정제 리포트", "",
+             f"- 결과 폴더: `{out}`", f"- 목표 클래스: {', '.join(classes)}",
+             f"- 설정: 비슷한 이미지 기준 {args.near_dup}비트, 영상당 최대 {args.max_per_video}장, "
+             f"최소 박스 {args.min_box}px, 검증 {args.val:.0%} / 시험 {args.test:.0%}", ""]
+
+    lines += ["## 1. 출처", "", "| 데이터셋 | 역할 | 버전 | 라이선스(설정) | zip 안 표기 | 주소 |", "|---|---|---|---|---|---|"]
+    for key, info in infos.items():
+        role = "외부 시험용" if info["role"] == "test" else "학습용"
+        mark = "" if info["known"] else " (설정에 없는 데이터셋)"
+        lines.append(f"| {info['title']}{mark} | {role} | {info['version'] or '-'} | {info['license']} | "
+                     f"{info['license_in_zip'] or '-'} | {info['url']} |")
+    lines += ["", "라이선스는 게시자가 고른 표기다. 원본 이미지의 권리까지 보증하지는 않으므로, "
+              "외부 배포나 상용 목적이면 따로 확인한다.", ""]
+
+    lines += ["## 2. 클래스 대응", "", "| 데이터셋 | 원본 클래스 | 목표 클래스 | 근거 |", "|---|---|---|---|"]
+    for key, table in mapping.items():
+        for name, (target, why) in table.items():
+            lines.append(f"| {key} | {name} | {target or '**버림**'} | {why} |")
+    lines.append("")
+
+    lines += ["## 3. 단계별 장수", "",
+              "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 영상 솎아냄 | 작은 박스뿐 | 남은 장수 |",
+              "|---|---|---|---|---|---|---|---|---|"]
+    warnings = []
+    for key, info in infos.items():
+        mine = [it for it in items if it["source"] == key]
+        reasons = Counter(it["reason"] for it in mine if it["status"] == "drop")
+        fmt = reasons["label_file_missing"] + scan_issues[key]["unreadable_image"]
+        cls_drop = reasons["only_unmapped_classes"] + reasons["contains_unmapped_class"]
+        remain = sum(it["status"] == "keep" for it in mine)
+        total = len(mine) + scan_issues[key]["unreadable_image"]
+        lines.append(f"| {info['title']} | {total} | {fmt} | {cls_drop} | {reasons['exact_duplicate']} | "
+                     f"{reasons['near_duplicate']} | {reasons['video_frame_thinned']} | "
+                     f"{reasons['only_tiny_boxes']} | **{remain}** |")
+        if total and remain / total < 0.5 and reasons:
+            top, n = reasons.most_common(1)[0]
+            warnings.append(f"{info['title']}: 받은 것의 절반 이상이 걸러졌다 ({total} -> {remain}). "
+                            f"가장 큰 이유: {REASON_KO.get(top, top)} {n}장.")
+    lines += ["", f"작은 박스(짧은 변 {args.min_box}px 미만) {tiny_removed}개를 지웠다.", ""]
+
+    lines += ["## 4. 형식 점검에서 나온 것", ""]
+    any_issue = False
+    for key, info in infos.items():
+        found = {k: v for k, v in scan_issues[key].items() if v}
+        if found:
+            any_issue = True
+            lines.append(f"- {info['title']}: " + ", ".join(f"{k} {v}" for k, v in sorted(found.items())))
+    lines += ([] if any_issue else ["- 문제 없음"]) + [""]
+
+    lines += ["## 5. 정제 후 구성", "", "| 분할 | 이미지 | 배경(물체 없음) | " +
+              " | ".join(f"{c} 이미지 / 박스" for c in classes) + " |", "|---|---|---|" + "---|" * len(classes)]
+    for split in ("train", "val", "test"):
+        s = box_stats([it for it in kept if it["split"] == split], classes)
+        cells = " | ".join(f"{s['images_with'][c]} / {s['boxes'][c]}" for c in classes)
+        lines.append(f"| {split} | {s['images']} | {s['background']} | {cells} |")
+    lines.append("")
+    for split, label in (("val", "검증용"), ("test", "시험용")):
+        s_split = box_stats([it for it in kept if it["split"] == split], classes)
+        for c in classes:
+            if s_split["images"] and s_split["images_with"][c] < 30:
+                warnings.append(f"{label} {c} 이미지가 {s_split['images_with'][c]}장뿐이다. 이 클래스의 점수는 믿기 어렵다.")
+    train_stats = box_stats([it for it in kept if it["split"] == "train"], classes)
+    for c in classes:
+        n = train_stats["images_with"][c]
+        if n < 1000:
+            warnings.append(f"학습용 {c} 이미지가 {n}장이다. 권장치(클래스당 1,500장)에 못 미친다.")
+    counts = [train_stats["images_with"][c] for c in classes if train_stats["images_with"][c]]
+    if len(counts) > 1 and max(counts) > 3 * min(counts):
+        warnings.append("학습용 클래스 장수가 3배 넘게 차이 난다. 많은 쪽을 덜거나 적은 쪽을 보강한다.")
+    if train_stats["images"] and train_stats["background"] / train_stats["images"] < 0.01:
+        warnings.append("배경 이미지(물체 없는 하늘, 새 등)가 거의 없다. 오탐을 줄이려면 5~10% 넣는다.")
+
+    lines += ["## 6. 출처별 라벨 특성", "",
+              "| 데이터셋 | 이미지 | 박스 크기: 작음 / 중간 / 큼 | 화면을 덮는 박스 | 정사각형 이미지 |", "|---|---|---|---|---|"]
+    for key, info in infos.items():
+        s = box_stats([it for it in kept if it["source"] == key], classes)
+        n_boxes = sum(s["boxes"].values()) or 1
+        sizes = " / ".join(f"{s['sizes'][name] / n_boxes:.0%}" for name, _, _ in SIZE_BUCKETS)
+        lines.append(f"| {info['title']} | {s['images']} | {sizes} | {s['full_frame'] / n_boxes:.0%} | "
+                     f"{s['square'] / max(1, s['images']):.0%} |")
+        if s["full_frame"] / n_boxes > 0.3:
+            warnings.append(f"{info['title']}: 박스의 {s['full_frame'] / n_boxes:.0%} 가 화면의 80% 이상을 덮는다. "
+                            "분류용 사진에 가깝고, 멀리 작게 보이는 기체 탐지에는 도움이 적다.")
+        if s["images"] and s["square"] / s["images"] > 0.9:
+            warnings.append(f"{info['title']}: 거의 모든 이미지가 정사각형이다. 원본을 늘려서 저장한 배포본이면 기체 비율이 왜곡돼 있다.")
+        if s["sizes"][SIZE_BUCKETS[0][0]] / n_boxes < 0.05:
+            warnings.append(f"{info['title']}: 작게 찍힌 박스가 5% 미만이다. 먼 거리 탐지 학습에는 부족하다.")
+    lines.append("")
+
+    videos = Counter(it["group"] for it in kept if it.get("video"))
+    if videos:
+        lines += ["## 7. 영상에서 나온 이미지", "",
+                  f"영상 {len(videos)}개에서 {sum(videos.values())}장이 남았다. 장수가 많은 영상:", ""]
+        lines += [f"- {name.split('::video::')[-1]} ({name.split('::')[0]}): {n}장" for name, n in videos.most_common(8)]
+        lines.append("")
+
+    lines += ["## 8. 학습용과 시험용이 섞이지 않았는지", "",
+              f"학습 이미지와 매우 비슷한(지각 해시 {args.scene}비트 이내) 이미지 수: "
+              f"검증 {leak['val']}장, 시험 {leak['test']}장.", "",
+              "0에 가까워야 한다. 비슷한 이미지는 한 묶음으로 같은 쪽에 넣기 때문에 보통 0이고, "
+              "지나치게 커서 풀어 준 묶음이 있을 때만 생긴다 "
+              f"(풀어 준 이미지 {dedup_info['oversized_scene_images']}장).", ""]
+    if leak["val"] + leak["test"] > 0.02 * max(1, len(kept)):
+        warnings.append(f"시험·검증 이미지 {leak['val'] + leak['test']}장이 학습 이미지와 매우 비슷하다. 점수가 부풀려질 수 있다.")
+
+    lines += ["## 확인할 것", ""]
+    lines += [f"- {w}" for w in warnings] or ["- 자동 점검에서 걸린 항목 없음"]
+    lines += ["", "## 사람이 눈으로 볼 것", "",
+              "`review/` 폴더에 출처·클래스별 표본 이미지가 있다. 박스가 기체에 맞게 쳐져 있는지, 클래스가 맞는지, "
+              "그림·장난감·합성 이미지가 섞여 있지 않은지 확인한다.", ""]
+    lines += [f"- review/{name}" for name in sheets]
+    (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return warnings
+
+
+# ---------------------------------------------------------------- 실행
+
+def run(args) -> dict:
+    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    classes = config["classes"]
+    out = Path(args.out)
+    raw = Path(args.raw)
+
+    print("1/6 데이터셋 읽는 중")
+    roots = extract_sources(Path(args.zips), raw)
+    if not roots:
+        raise SystemExit(f"zip 파일이나 풀린 데이터셋을 찾지 못했습니다: {args.zips}")
+    infos, items, scan_issues = {}, [], {}
+    for root in roots:
+        info, found, issues = scan_source(root, config)
+        if info["key"] in infos:
+            raise SystemExit(f"같은 데이터셋이 두 번 들어 있습니다: {info['key']} ({root})")
+        infos[info["key"]], scan_issues[info["key"]] = info, issues
+        items += found
+        print(f"  {info['title']}: {len(found)}장, 클래스 {info['names']}")
+
+    print("2/6 클래스 통일")
+    mapping = apply_class_mapping(items, infos, config)
+    tiny_removed = drop_tiny_boxes(items, args.min_box)
+
+    print("3/6 중복 제거")
+    dedup_info = deduplicate(items, infos, args.near_dup, args.max_per_video, args.scene, args.max_scene)
+
+    print("4/6 분할")
+    assign_splits(items, infos, args.val, args.test)
+    kept_now = [it for it in items if it["status"] == "keep"]
+    train_hashes = [it["dhash"] for it in kept_now if it["split"] == "train"]
+    leak = {split: similar_across([it["dhash"] for it in kept_now if it["split"] == split], train_hashes, args.scene)
+            for split in ("val", "test")}
+
+    print("5/6 결과 쓰는 중")
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    write_dataset(items, out, classes)
+    write_manifest(items, out, classes)
+
+    print("6/6 리포트와 검토용 이미지")
+    sheets = write_review_sheets(items, out, classes, args.review_samples, args.seed)
+    warnings = write_report(out, config, infos, items, scan_issues, mapping, args, tiny_removed, sheets,
+                            leak, dedup_info)
+
+    kept = [it for it in items if it["status"] == "keep"]
+    summary = {"received": len(items), "kept": len(kept),
+               "splits": dict(Counter(it["split"] for it in kept)),
+               "dropped": dict(Counter(it["reason"] for it in items if it["status"] == "drop")),
+               "similar_to_train": leak,
+               "warnings": warnings}
+    (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(f"\n받은 이미지 {len(items)}장 -> 남은 이미지 {len(kept)}장  {summary['splits']}")
+    for reason, n in sorted(summary["dropped"].items(), key=lambda kv: -kv[1]):
+        print(f"  제외 {n:>6}장: {REASON_KO.get(reason, reason)}")
+    if warnings:
+        print("\n확인할 것:")
+        for w in warnings:
+            print(f"  - {w}")
+    print(f"\n리포트: {out / 'report.md'}\n검토용 이미지: {out / 'review'}/")
+    return summary
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--zips", required=True, help="내려받은 zip 들이 있는 폴더")
+    ap.add_argument("--out", default=str(REPO / "datasets" / "aircraft_v1"), help="정제된 데이터셋을 쓸 폴더")
+    ap.add_argument("--raw", default=str(REPO / "datasets" / "raw"), help="zip 을 풀어 둘 폴더")
+    ap.add_argument("--config", default=str(CONFIG), help="출처·클래스 규칙 파일")
+    ap.add_argument("--near-dup", type=int, default=5, help="지각 해시가 이 비트 수 이하로 다르면 같은 이미지로 본다 (0~10)")
+    ap.add_argument("--max-per-video", type=int, default=30, help="영상 하나에서 남길 최대 프레임 수 (0=제한 없음)")
+    ap.add_argument("--scene", type=int, default=10,
+                    help="이 비트 수 이내로 비슷한 이미지는 같은 장면으로 묶어 학습/시험 한쪽에만 넣는다")
+    ap.add_argument("--max-scene", type=int, default=200, help="장면 묶음이 이보다 크면 풀어서 따로 나눈다")
+    ap.add_argument("--min-box", type=float, default=6.0, help="짧은 변이 이보다 작은 박스는 지운다 (픽셀)")
+    ap.add_argument("--val", type=float, default=0.15, help="검증용 비율")
+    ap.add_argument("--test", type=float, default=0.15, help="시험용 비율")
+    ap.add_argument("--review-samples", type=int, default=48, help="검토용 이미지 한 장에 넣을 표본 수")
+    ap.add_argument("--seed", type=int, default=0)
+    args = ap.parse_args()
+    if not 0 <= args.near_dup <= 10:
+        raise SystemExit("--near-dup 은 0~10 사이로 지정하세요.")
+    run(args)
+
+
+if __name__ == "__main__":
+    main()
