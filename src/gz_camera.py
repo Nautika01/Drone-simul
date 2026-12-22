@@ -26,12 +26,12 @@ _GZ_MODULES = (
 _FALLBACK_FORMATS = {"L_INT8": 1, "RGB_INT8": 3, "RGBA_INT8": 4, "BGRA_INT8": 5, "BGR_INT8": 8}
 
 
-def _import_gz():
+def _import_gz(message_module: str = "image_pb2"):
     for transport_name, msgs_name in _GZ_MODULES:
         try:
             node_cls = importlib.import_module(transport_name).Node
-            image_pb2 = importlib.import_module(msgs_name + ".image_pb2")
-            return node_cls, image_pb2
+            msg_pb2 = importlib.import_module(msgs_name + "." + message_module)
+            return node_cls, msg_pb2
         except ImportError:
             continue
     raise SystemExit(
@@ -48,22 +48,33 @@ def _format_value(image_pb2, name: str) -> int:
         return _FALLBACK_FORMATS[name]
 
 
-def list_image_topics() -> list[str]:
-    """현재 실행 중인 Gazebo에서 카메라 영상으로 보이는 토픽 목록."""
+def _list_topics() -> list[str]:
     try:
         out = subprocess.run(
             ["gz", "topic", "-l"], capture_output=True, text=True, timeout=10
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
         return []
+    return [line.strip() for line in out.splitlines() if line.strip()]
+
+
+def list_image_topics() -> list[str]:
+    """현재 실행 중인 Gazebo에서 카메라 영상으로 보이는 토픽 목록."""
     topics = []
-    for line in out.splitlines():
-        t = line.strip()
-        if not t or "depth" in t:
+    for t in _list_topics():
+        if "depth" in t:
             continue
         if t.endswith("/image") or t == "/camera" or t.endswith("/camera"):
             topics.append(t)
     return topics
+
+
+def find_truth_topic() -> str | None:
+    """정답 센서(scripts/gt_sensor.py 가 추가한 바운딩박스 카메라) 토픽. 없으면 None."""
+    for t in _list_topics():
+        if t.endswith("gt_boxes"):
+            return t
+    return None
 
 
 def wait_for_image_topic(timeout: float = 60.0) -> str:
@@ -133,3 +144,38 @@ class GzCamera:
             if not self._cond.wait_for(lambda: self._count > last_count, timeout):
                 return None, 0.0, last_count
             return self._frame, self._stamp, self._count
+
+
+class GtBoxes:
+    """정답 센서가 내보내는 박스를 받아 최근 것들을 보관한다."""
+
+    def __init__(self, topic: str, keep: int = 120):
+        node_cls, self._pb2 = _import_gz("annotated_axis_aligned_2d_box_v_pb2")
+        self.topic = topic
+        self._lock = threading.Lock()
+        self._items: list[tuple[float, list[dict]]] = []
+        self._keep = keep
+        self.received = 0
+        self._node = node_cls()
+        if not self._node.subscribe(self._pb2.AnnotatedAxisAligned2DBox_V, topic, self._on_boxes):
+            raise SystemExit(f"토픽 구독 실패: {topic}")
+
+    def _on_boxes(self, msg) -> None:
+        stamp = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
+        boxes = [{"label": int(b.label),
+                  "box": [b.box.min_corner.x, b.box.min_corner.y, b.box.max_corner.x, b.box.max_corner.y]}
+                 for b in msg.annotated_box]
+        with self._lock:
+            if self._items and stamp < self._items[-1][0] - 1.0:
+                self._items.clear()  # 시뮬레이션 재시작
+            self._items.append((stamp, boxes))
+            del self._items[: -self._keep]
+            self.received += 1
+
+    def nearest(self, sim_t: float, tolerance: float = 0.11):
+        """sim_t 와 가장 가까운 시각의 정답 박스. 허용 오차 안에 없으면 None."""
+        with self._lock:
+            if not self._items:
+                return None
+            stamp, boxes = min(self._items, key=lambda item: abs(item[0] - sim_t))
+        return boxes if abs(stamp - sim_t) <= tolerance else None

@@ -44,6 +44,7 @@ class _Track:
     best_frame: int = 0
     best_box: list = field(default_factory=list)
     votes: Counter = field(default_factory=Counter)
+    truth: Counter = field(default_factory=Counter)  # 정답 비교 결과(있을 때만)
     payload: object = None  # 최고 신뢰도 순간에 호출자가 맡긴 데이터(예: 이미지)
 
 
@@ -62,6 +63,7 @@ class TrackAggregator:
         """한 프레임의 탐지를 반영하고, 이번에 닫힌 이벤트 목록을 돌려준다.
 
         detections 항목: {"track_id": int, "class": str, "conf": float, "box": [x1, y1, x2, y2]}
+        정답 비교를 했다면 "truth": 물체 이름(정탐) 또는 None(오탐) 이 추가로 들어 있다.
         payload_fn(det): 그 탐지가 해당 물체의 최고 신뢰도일 때만 호출되며, 반환값이 이벤트에 실려 나간다.
         """
         closed: list[dict] = []
@@ -82,6 +84,8 @@ class TrackAggregator:
             tr.frames += 1
             tr.conf_sum += conf
             tr.votes[det["class"]] += 1
+            if "truth" in det:
+                tr.truth[det["truth"] or ""] += 1
             if conf >= self.rules.conf_high:
                 tr.strong_frames += 1
             if conf > tr.max_conf:
@@ -141,5 +145,11 @@ class TrackAggregator:
             "best_box": tr.best_box,
             "_payload": tr.payload,
         }
+        if tr.truth:
+            # 정답과 비교한 프레임 중 가장 자주 짝지어진 물체. 빈 이름이 1위면 오탐이다
+            name, _ = tr.truth.most_common(1)[0]
+            event["truth"] = {"object": name or None,
+                              "verdict": "true_positive" if name else "false_positive",
+                              "votes": {k or "(없음)": v for k, v in tr.truth.most_common()}}
         self._next_event_id += 1
         return event

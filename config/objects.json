@@ -1,0 +1,17 @@
+{
+  "_설명": "테스트 월드에 놓을 물체와 정답 라벨. 수정 후 시뮬레이션을 다시 실행하면 반영된다. label 은 물체마다 달라야 하고(1~255), group 이 없는 물체는 정답 비교 대상이 아니다(배경 취급).",
+  "fuel_base": "https://fuel.gazebosim.org/1.0/OpenRobotics/models",
+  "groups": {
+    "vehicle": ["car", "truck", "bus", "motorcycle"],
+    "person": ["person"]
+  },
+  "objects": [
+    {"name": "car_hatchback", "model": "Hatchback blue", "pose": "12 -4 0 0 0 1.2", "label": 11, "group": "vehicle"},
+    {"name": "car_pickup", "model": "Pickup", "pose": "18 4 0 0 0 -0.6", "label": 12, "group": "vehicle"},
+    {"name": "car_suv", "model": "SUV", "pose": "26 -9 0 0 0 0.3", "label": 13, "group": "vehicle"},
+    {"name": "person_randy", "model": "Rescue Randy", "pose": "8 2.5 0 0 0 3.14", "label": 21, "group": "person"},
+    {"name": "tree_1", "model": "Pine Tree", "pose": "32 10 0 0 0 0"},
+    {"name": "tree_2", "model": "Pine Tree", "pose": "36 -14 0 0 0 0"},
+    {"name": "cone_1", "model": "Construction Cone", "pose": "6 -1.5 0 0 0 0"}
+  ]
+}

@@ -7,10 +7,15 @@
   - review    : 담당자 검토 필요 (주황) - 이유는 events.jsonl 의 reasons 참고
   - noise     : 잠깐 스친 약한 탐지 (전달 대상 아님)
 
+시뮬레이션에 정답 센서가 켜져 있으면(기본) 탐지 결과를 정답과 비교해 채점도 한다.
+  - 정탐: 정답 물체를 맞게 탐지 / 미탐: 보이는데 못 잡음 / 오탐: 정답에 없는 것을 탐지
+
 출력 (runs/<시작시각>/):
   - events.jsonl : 물체 한 개당 한 줄 (담당자에게 넘길 단위)
   - frames.jsonl : 프레임별 원본 탐지 기록 (분석용)
+  - truth.jsonl  : 프레임별 채점 결과 (정답 센서가 있을 때)
   - review/, confirmed/ : 각 이벤트에서 신뢰도가 가장 높았던 순간의 이미지
+  - missed/, false_alarm/ : 미탐·오탐 장면 이미지 (정답 센서가 있을 때)
 
 사용 예:
   python3 src/detect.py
@@ -29,8 +34,10 @@ from pathlib import Path
 import cv2
 
 from events import Rules, TrackAggregator
+from truth import TruthStats, load_objects, match_frame
 
 GREEN, ORANGE, GRAY = (60, 200, 60), (0, 150, 255), (160, 160, 160)
+RED, MAGENTA, CYAN = (40, 40, 230), (200, 60, 200), (200, 200, 0)
 STATUS_KO = {"confirmed": "확정", "review": "검토", "noise": "노이즈"}
 
 
@@ -54,6 +61,44 @@ class VideoSource:
         return frame, count / self._fps, count
 
 
+class FileTruth:
+    """파일에 저장된 정답을 읽는다 (시험·재현용). 한 줄 형식: {"t": 초, "boxes": [{"label", "box"}]}"""
+
+    def __init__(self, path: str):
+        self.topic = path
+        self._items = [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line.strip()]
+        self.received = len(self._items)
+
+    def nearest(self, sim_t: float, tolerance: float = 0.11):
+        if not self._items:
+            return None
+        item = min(self._items, key=lambda it: abs(it["t"] - sim_t))
+        return item["boxes"] if abs(item["t"] - sim_t) <= tolerance else None
+
+
+class Sampler:
+    """미탐·오탐 장면 이미지를 너무 많이 쌓지 않도록 같은 대상은 일정 간격으로만 저장한다."""
+
+    def __init__(self, run_dir: Path, interval: float, limit: int = 200):
+        self.run_dir, self.interval, self.limit = run_dir, interval, limit
+        self._last: dict[tuple, float] = {}
+        self.saved = 0
+
+    def save(self, folder: str, key, sim_t: float, frame, box, text: str, color) -> None:
+        last = self._last.get((folder, key))
+        if self.saved >= self.limit or (last is not None and 0 <= sim_t - last < self.interval):
+            return
+        self._last[(folder, key)] = sim_t
+        self.saved += 1
+        img = frame.copy()
+        x1, y1, x2, y2 = (int(v) for v in box)
+        cv2.rectangle(img, (x1, y1), (x2, y2), color, 3)
+        cv2.putText(img, text, (x1, max(20, y1 - 8)), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+        out_dir = self.run_dir / folder
+        out_dir.mkdir(parents=True, exist_ok=True)
+        cv2.imwrite(str(out_dir / f"t{sim_t:08.1f}_{key}.jpg"), img)
+
+
 def save_event_image(event: dict, run_dir: Path) -> str | None:
     """이벤트의 대표 이미지를 저장하고 경로를 돌려준다."""
     frame = event.pop("_payload", None)
@@ -71,6 +116,22 @@ def save_event_image(event: dict, run_dir: Path) -> str | None:
     return str(path)
 
 
+def open_truth(args):
+    """정답 소스를 연다. 쓸 수 없으면 None."""
+    if args.no_truth:
+        return None
+    if args.truth_file:
+        return FileTruth(args.truth_file)
+    if args.source:
+        return None
+    from gz_camera import GtBoxes, find_truth_topic
+    topic = find_truth_topic()
+    if topic is None:
+        print("정답 센서 없음 -> 정답 비교는 생략합니다 (시뮬을 GT=0 으로 켰거나 예전 방식으로 실행한 경우)")
+        return None
+    return GtBoxes(topic)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--topic", help="카메라 토픽 (생략하면 자동 탐색)")
@@ -84,6 +145,10 @@ def main() -> None:
     ap.add_argument("--min-frames", type=int, default=5, help="이보다 적게 보인 물체는 short_track")
     ap.add_argument("--timeout", type=float, default=3.0, help="이 시간(초) 안 보이면 이벤트 종료")
     ap.add_argument("--max-fps", type=float, default=5.0, help="초당 처리 프레임 상한 (0=제한 없음)")
+    ap.add_argument("--no-truth", action="store_true", help="정답 비교를 하지 않음")
+    ap.add_argument("--truth-file", help="정답 센서 대신 파일에서 정답을 읽음 (시험용)")
+    ap.add_argument("--iou", type=float, default=0.3, help="탐지와 정답을 같은 물체로 볼 최소 겹침 비율")
+    ap.add_argument("--sample-interval", type=float, default=5.0, help="미탐·오탐 이미지 저장 간격(초)")
     ap.add_argument("--out", default="runs", help="결과 폴더")
     ap.add_argument("--no-show", action="store_true", help="창을 띄우지 않음")
     args = ap.parse_args()
@@ -103,13 +168,20 @@ def main() -> None:
         from gz_camera import GzCamera
         cam = GzCamera(args.topic)
 
+    truth_src = open_truth(args)
+    by_label, class_group = load_objects()
+    stats = TruthStats(by_label)
+    truth_missing = 0
+
     rules = Rules(conf_high=args.conf_high, min_frames=args.min_frames, timeout=args.timeout)
     agg = TrackAggregator(rules)
 
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
-    events_path, frames_path = run_dir / "events.jsonl", run_dir / "frames.jsonl"
-    print(f"입력: {cam.topic}\n모델: {args.model} / 추적기: {args.tracker}\n기록: {run_dir}/")
+    sampler = Sampler(run_dir, args.sample_interval)
+    events_path = run_dir / "events.jsonl"
+    print(f"입력: {cam.topic}\n모델: {args.model} / 추적기: {args.tracker}")
+    print(f"정답: {truth_src.topic if truth_src else '사용 안 함'}\n기록: {run_dir}/")
 
     totals = {"confirmed": 0, "review": 0, "noise": 0}
     min_period = 1.0 / args.max_fps if args.max_fps > 0 and not args.source else 0.0
@@ -126,11 +198,16 @@ def main() -> None:
             if ev["status"] == "noise":
                 continue
             why = f" ({', '.join(ev['reasons'])})" if ev["reasons"] else ""
+            answer = ""
+            if "truth" in ev:
+                obj = ev["truth"]["object"]
+                answer = f" -> 정답: {obj}" if obj else " -> 정답 없음(오탐)"
             print(f"[이벤트 #{ev['event_id']}] {ev['class']} {STATUS_KO[ev['status']]}{why} | "
-                  f"{ev['duration']:.1f}초 관측, {ev['frames']}프레임, 최고 {ev['max_conf']:.2f}")
+                  f"{ev['duration']:.1f}초 관측, {ev['frames']}프레임, 최고 {ev['max_conf']:.2f}{answer}")
 
     with events_path.open("a", encoding="utf-8") as events_log, \
-            frames_path.open("a", encoding="utf-8") as frames_log:
+            (run_dir / "frames.jsonl").open("a", encoding="utf-8") as frames_log, \
+            (run_dir / "truth.jsonl").open("a", encoding="utf-8") as truth_log:
         try:
             while True:
                 t0 = time.time()
@@ -153,6 +230,26 @@ def main() -> None:
                                            "conf": round(float(conf), 3),
                                            "box": [int(v) for v in xyxy]})
 
+                # 정답 비교 (탐지를 끝낸 뒤에 조회해야 같은 시각의 정답이 도착해 있다)
+                scored = None
+                if truth_src is not None:
+                    gt = truth_src.nearest(sim_t)
+                    if gt is None:
+                        truth_missing += 1
+                    else:
+                        scored = match_frame(gt, detections, by_label, class_group, iou_min=args.iou)
+                        stats.add(scored)
+                        for e in scored["tp"]:
+                            detections[e["det"]]["truth"] = e["name"]
+                        for e in scored["fp"]:
+                            detections[e["det"]]["truth"] = None
+                            sampler.save("false_alarm", f"id{e['track_id']}_{e['class']}", sim_t, frame,
+                                         e["box"], f"FALSE ALARM {e['class']} {e['conf']:.2f} ({e['kind']})", MAGENTA)
+                        for e in scored["fn"]:
+                            sampler.save("missed", e["name"], sim_t, frame, e["box"], f"MISSED {e['name']}", RED)
+                        truth_log.write(json.dumps({"sim_time": round(sim_t, 3), "frame": count, **scored},
+                                                   ensure_ascii=False) + "\n")
+
                 closed = agg.update(count, sim_t, detections, payload_fn=lambda det: frame.copy())
                 report(closed, events_log)
 
@@ -162,15 +259,30 @@ def main() -> None:
 
                 if not args.no_show:
                     view = frame.copy()
+                    if scored is not None:
+                        # 정답 박스: 맞힌 물체는 하늘색 가는 선, 놓친 물체는 빨간 굵은 선
+                        for e in scored["tp"]:
+                            x1, y1, x2, y2 = e["gt_box"]
+                            cv2.rectangle(view, (x1, y1), (x2, y2), CYAN, 1)
+                        for t in scored["fn"]:
+                            x1, y1, x2, y2 = t["box"]
+                            cv2.rectangle(view, (x1, y1), (x2, y2), RED, 3)
+                            cv2.putText(view, f"MISSED {t['name']}", (x1, y2 + 20),
+                                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, RED, 2)
                     for d in detections:
                         x1, y1, x2, y2 = d["box"]
                         color = GREEN if d["conf"] >= args.conf_high else ORANGE
+                        if "truth" in d and d["truth"] is None:
+                            color = MAGENTA
                         cv2.rectangle(view, (x1, y1), (x2, y2), color, 2)
-                        cv2.putText(view, f"id{d['track_id']} {d['class']} {d['conf']:.2f}",
-                                    (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
-                    cv2.putText(view, f"tracking {agg.active} | confirmed {totals['confirmed']} "
-                                      f"review {totals['review']}", (10, 25),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, GRAY, 2)
+                        tag = f"id{d['track_id']} {d['class']} {d['conf']:.2f}"
+                        if "truth" in d:
+                            tag += f" = {d['truth']}" if d["truth"] else " = FALSE ALARM"
+                        cv2.putText(view, tag, (x1, max(15, y1 - 6)), cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+                    status = f"tracking {agg.active} | confirmed {totals['confirmed']} review {totals['review']}"
+                    if truth_src is not None:
+                        status += f" | truth frames {stats.frames}"
+                    cv2.putText(view, status, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, GRAY, 2)
                     cv2.imshow("detections (q: quit)", view)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
@@ -183,8 +295,17 @@ def main() -> None:
         finally:
             report(agg.flush(), events_log)
 
-    print(f"\n종료. 확정 {totals['confirmed']}건, 검토 {totals['review']}건, "
-          f"노이즈 {totals['noise']}건\n기록: {events_path}")
+    print(f"\n종료. 확정 {totals['confirmed']}건, 검토 {totals['review']}건, 노이즈 {totals['noise']}건")
+    if truth_src is not None:
+        if stats.frames == 0:
+            print("정답 센서에서 받은 데이터로 채점한 프레임이 없습니다. "
+                  f"(정답 메시지 {truth_src.received}개 수신, 시각이 안 맞은 프레임 {truth_missing}개)")
+        else:
+            print("\n" + stats.summary())
+            if truth_missing:
+                print(f"  (정답 시각이 안 맞아 채점하지 못한 프레임 {truth_missing}개)")
+            print(f"\n기준값별 분석: python3 src/analyze.py {run_dir}")
+    print(f"기록: {run_dir}/")
 
 
 if __name__ == "__main__":
