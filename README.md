@@ -325,8 +325,13 @@ zip 은 풀지 않고 한 폴더에 모아 두면 된다. 어떤 데이터셋인
 확인이 끝나면 같은 학습 스크립트로 학습한다.
 
 ```bash
-python3 src/train.py --data aircraft_2class --name aircraft_2class
+python3 src/train.py --data aircraft_2class --name aircraft_2class --batch 16
+python3 src/evaluate.py --model models/aircraft_2class/weights/best.pt --data aircraft_2class
 ```
+
+`evaluate.py` 는 학습에 쓰지 않은 시험용 이미지로 채점한다. **같은 출처 시험용**(학습 데이터와 같은 데이터셋에서 떼어 둔 것)과
+**외부 시험용**(학습에 한 장도 쓰지 않은 Letspro)을 따로 보여준다. 같은 출처 쪽은 비슷한 장면이 섞여 있어 후하게 나오므로,
+외부 쪽 점수를 실제 성능에 가까운 값으로 본다. 다만 외부는 장수가 적어 점수가 크게 흔들린다.
 
 자동으로 못 하는 것: 박스가 정확한지, 그림·장난감·합성 이미지가 섞였는지, 클래스 이름과 실제 기체가 맞는지는
 `review/` 를 보고 사람이 판단해야 한다. 클래스 대응을 바꾸려면 `data/sources.json` 을 고치고 다시 실행한다
@@ -416,6 +421,7 @@ src/events.py          추적 결과를 물체 단위 이벤트로 묶고 판정
 src/truth.py           탐지와 정답을 짝지어 정탐/미탐/오탐으로 나누는 채점
 src/dataset.py         정답 박스를 학습 데이터(YOLO 형식)로 저장
 src/train.py           시뮬 데이터로 탐지 모델 파인튜닝
+src/evaluate.py        정제된 데이터셋의 시험용 이미지로 채점 (같은 출처 / 외부 구분)
 src/analyze.py         신뢰도 기준별 정밀도·재현율 분석, 실행 간 비교
 src/drift.py           환경 변화 감지: 기준 만들기, 구간별 판정, 정답과 비교한 검증
 app/review.py          담당자 검토 화면
