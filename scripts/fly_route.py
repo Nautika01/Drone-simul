@@ -19,12 +19,17 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import signal
+import socket
+import subprocess
+import sys
 import time
 import warnings
 from pathlib import Path
 
 ROUTE = Path(__file__).resolve().parents[1] / "config" / "route.json"
+_SERVERS: list = []  # 종료할 때 정리할 연결 보조 프로세스(mavsdk_server)
 EARTH_RADIUS = 6378137.0
 
 
@@ -71,6 +76,37 @@ def latlon_to_offset(home_lat: float, home_lon: float, lat: float, lon: float) -
     return east, north
 
 
+def start_server(address: str) -> int:
+    """연결 보조 프로세스(mavsdk_server)를 별도 세션으로 띄우고 포트 번호를 돌려준다.
+
+    라이브러리가 알아서 띄우게 두면 터미널의 Ctrl+C 가 이 프로세스까지 죽여서,
+    중단할 때 '출발점으로 복귀' 명령을 드론에 보낼 수 없게 된다. 그래서 직접 띄운다.
+    """
+    import mavsdk
+    exe = Path(mavsdk.__file__).parent / "bin" / "mavsdk_server"
+    if not exe.is_file():
+        raise SystemExit(f"[비행] mavsdk_server 를 찾지 못했습니다: {exe}\n  pip install -r requirements.txt 를 다시 실행하세요.")
+    with socket.socket() as probe:  # 비어 있는 포트를 하나 고른다
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    server = subprocess.Popen([str(exe), "-p", str(port), "--sysid", "245", "--compid", "190", address],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT, start_new_session=True)
+    _SERVERS.append(server)
+    return port
+
+
+async def wait_for_port(port: int, timeout: float) -> bool:
+    """보조 프로세스는 드론을 발견한 뒤에야 연결을 받기 시작한다. 그때까지 기다린다."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return True
+        except OSError:
+            await asyncio.sleep(0.5)
+    return False
+
+
 async def first(stream, timeout: float, what: str):
     """텔레메트리 스트림에서 값 하나를 받는다."""
     async def _get():
@@ -98,11 +134,15 @@ async def fly(args, waypoints: list[dict], stop: asyncio.Event) -> None:
         warnings.simplefilter("ignore")
         from mavsdk import System
 
-    drone = System()
     log(f"시뮬레이션에 연결 중 ({args.address}) ...")
-    await drone.connect(system_address=args.address)
-    if not await wait_until(drone.core.connection_state(), lambda s: s.is_connected, 30):
-        raise SystemExit("[비행] 드론을 찾지 못했습니다. 시뮬레이션(bash scripts/run_sim.sh)이 켜져 있는지 확인하세요.")
+    not_found = "[비행] 드론을 찾지 못했습니다. 시뮬레이션(bash scripts/run_sim.sh)이 켜져 있는지 확인하세요."
+    port = start_server(args.address)
+    if not await wait_for_port(port, args.connect_timeout):
+        raise SystemExit(not_found)
+    drone = System(mavsdk_server_address="127.0.0.1", port=port)
+    await drone.connect()
+    if not await wait_until(drone.core.connection_state(), lambda s: s.is_connected, args.connect_timeout):
+        raise SystemExit(not_found)
 
     log("위치 추정이 준비될 때까지 대기 ...")
     if not await wait_until(drone.telemetry.health(),
@@ -130,6 +170,8 @@ async def fly(args, waypoints: list[dict], stop: asyncio.Event) -> None:
                 arrived = True
                 break
             await asyncio.sleep(0.2)
+        if stop.is_set():
+            return
         note = "" if arrived else "  (시간 안에 도착하지 못해 다음으로 넘어감)"
         # 카메라가 목표 방향을 볼 때까지 잠깐 기다린다 (최대 6초)
         settle_until = time.monotonic() + 6.0
@@ -188,6 +230,7 @@ def main() -> None:
     ap.add_argument("--address", default="udpin://0.0.0.0:14540", help="PX4 연결 주소")
     ap.add_argument("--arrive-radius", type=float, default=1.5, help="도착으로 볼 거리(m)")
     ap.add_argument("--leg-timeout", type=float, default=90.0, help="지점 하나당 최대 대기 시간(초)")
+    ap.add_argument("--connect-timeout", type=float, default=30.0, help="드론 연결 대기 시간(초)")
     ap.add_argument("--dry-run", action="store_true", help="날지 않고 경유 지점만 출력")
     args = ap.parse_args()
 
@@ -209,7 +252,30 @@ def main() -> None:
             loop.add_signal_handler(sig, stop.set)
         await fly(args, waypoints, stop)
 
-    asyncio.run(runner())
+    code = 0
+    try:
+        asyncio.run(runner())
+    except SystemExit as exc:
+        if isinstance(exc.code, int):
+            code = exc.code
+        elif exc.code is not None:
+            print(exc.code, flush=True)
+            code = 1
+    except Exception as exc:
+        log(f"오류로 중단: {type(exc).__name__}: {exc}")
+        code = 1
+    finally:
+        # 연결에 실패했거나 중간에 끝나도 보조 프로세스가 남지 않게 한다
+        for server in _SERVERS:
+            try:
+                server.kill()
+                server.wait(timeout=5)
+            except Exception:
+                pass
+        # 파이썬의 정상 종료 절차에서 라이브러리가 내는 정리 오류를 피하려고 바로 끝낸다
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
 
 
 if __name__ == "__main__":
