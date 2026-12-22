@@ -73,8 +73,8 @@ class Aircraft(unittest.TestCase):
     def test_flying_model_is_valid_and_scaled(self):
         with tempfile.TemporaryDirectory() as d:
             visuals = aircraft.collect_visuals(fake_models(Path(d)), "plane")
-        pose, linear, yaw_rate = aircraft.orbit((50, 0), 20, 30, 10)
-        model = ET.fromstring(aircraft.flying_model_xml("t", visuals, pose, linear, yaw_rate, label=7, scale=2.0))
+        pose, linear, angular = aircraft.orbit((50, 0), 20, 30, 10)
+        model = ET.fromstring(aircraft.flying_model_xml("t", visuals, pose, linear, angular, label=7, scale=2.0))
         self.assertEqual(len(model.findall("link/visual")), 3)
         self.assertEqual(model.findtext("link/gravity"), "false")
         self.assertIsNone(model.find("link/collision"))
@@ -86,14 +86,28 @@ class Aircraft(unittest.TestCase):
         self.assertEqual(plugins["gz-sim-velocity-control-system"].findtext("initial_linear").split()[0], "10.0000")
 
     def test_orbit_starts_on_circle_heading_along_it(self):
-        pose, linear, yaw_rate = aircraft.orbit((60, 10), 35, 22, 14, start_deg=90)
+        pose, linear, (_, _, yaw_rate) = aircraft.orbit((60, 10), 35, 22, 14, start_deg=90)
         x, y, z, _, _, heading = (float(v) for v in pose.split())
         self.assertAlmostEqual(math.hypot(x - 60, y - 10), 35, places=2)
         self.assertEqual(z, 22)
         self.assertAlmostEqual(heading, math.pi, places=4)       # 원의 맨 위(북쪽)에서 반시계로 돌면 서쪽을 본다
         self.assertAlmostEqual(yaw_rate, 14 / 35, places=5)
         _, _, clockwise = aircraft.orbit((60, 10), 35, 22, 14, start_deg=90, clockwise=True)
-        self.assertAlmostEqual(clockwise, -14 / 35, places=5)
+        self.assertAlmostEqual(clockwise[2], -14 / 35, places=5)
+
+    def test_banked_turn_stays_level(self):
+        """기울인 채 돌아도 위에서 본 회전 속도는 그대로여야 수평 원이 유지된다."""
+        for clockwise in (False, True):
+            pose, _, angular = aircraft.orbit((60, 10), 35, 22, 14, clockwise=clockwise, bank=True)
+            roll = float(pose.split()[3])
+            self.assertAlmostEqual(abs(roll), math.atan2(14 * 14, 9.81 * 35), places=4)
+            self.assertEqual(roll > 0, clockwise)                 # 오른쪽으로 돌 때 오른쪽 날개가 내려간다
+            rot = aircraft.rotation(roll, 0, 0)
+            world = [sum(rot[i][k] * angular[k] for k in range(3)) for i in range(3)]
+            self.assertAlmostEqual(world[0], 0, places=4)
+            self.assertAlmostEqual(world[1], 0, places=4)
+            self.assertAlmostEqual(world[2], (-1 if clockwise else 1) * 14 / 35, places=4)
+        self.assertLessEqual(aircraft.bank_angle(40, 10), aircraft.MAX_BANK)
 
     def test_real_px4_models_if_installed(self):
         models = Path.home() / "PX4-Autopilot" / "Tools" / "simulation" / "gz" / "models"

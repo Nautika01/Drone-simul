@@ -84,8 +84,8 @@ def camera_xml(cam: dict) -> str:
 
 
 def distractor_xml(d: dict) -> str:
-    pose, linear, yaw_rate = aircraft.orbit(tuple(d["center"]), d["radius"], d["altitude"], d["speed"],
-                                            d.get("start_deg", 0), d.get("clockwise", False))
+    pose, linear, angular = aircraft.orbit(tuple(d["center"]), d["radius"], d["altitude"], d["speed"],
+                                           d.get("start_deg", 0), d.get("clockwise", False))
     size = d.get("size", 0.5)
     geom = (f"<sphere><radius>{size}</radius></sphere>" if d.get("shape", "sphere") == "sphere"
             else f"<box><size>{size} {size} {size}</size></box>")
@@ -97,7 +97,7 @@ def distractor_xml(d: dict) -> str:
         <visual name="v"><geometry>{geom}</geometry><material><ambient>{color}</ambient><diffuse>{color}</diffuse></material></visual>
       </link>
       <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
-        <initial_linear>{linear[0]:.4f} 0 0</initial_linear><initial_angular>0 0 {yaw_rate:.5f}</initial_angular>
+        <initial_linear>{linear[0]:.4f} 0 0</initial_linear><initial_angular>0 0 {angular[2]:.5f}</initial_angular>
       </plugin>
     </model>"""
 
@@ -145,14 +145,21 @@ def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str
             cache[t["model"]] = aircraft.collect_visuals(models_dir, t["model"])
             if not cache[t["model"]]:
                 raise SystemExit(f"기체 모델에 보이는 부분이 없습니다: {t['model']}")
-        pose, linear, yaw_rate = aircraft.orbit(tuple(t["center"]), t["radius"], t["altitude"], t["speed"],
-                                                t.get("start_deg", 0), t.get("clockwise", False))
-        models.append(aircraft.flying_model_xml(t["name"], cache[t["model"]], pose, linear, yaw_rate,
+        # 고정익과 VTOL 은 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
+        bank = bool(t.get("bank", t["group"] != "multirotor"))
+        pose, linear, angular = aircraft.orbit(tuple(t["center"]), t["radius"], t["altitude"], t["speed"],
+                                               t.get("start_deg", 0), t.get("clockwise", False), bank)
+        models.append(aircraft.flying_model_xml(t["name"], cache[t["model"]], pose, linear, angular,
                                                 label, float(t.get("scale", 1.0))))
         group = merge.get(t["group"], t["group"])
         if group not in groups:
             raise SystemExit(f"group '{t['group']}' 이 groups 에 없습니다: {t['name']}")
-        objects.append({"name": t["name"], "label": label, "group": group, "model": t["model"]})
+        # 움직임 정보를 함께 남긴다: 분석할 때 시각만으로 표적의 실제 위치와 거리를 계산할 수 있다
+        objects.append({"name": t["name"], "label": label, "group": group, "model": t["model"],
+                        "kind": t["group"], "scale": float(t.get("scale", 1.0)),
+                        "motion": {"center": list(t["center"]), "radius": t["radius"], "altitude": t["altitude"],
+                                   "speed": t["speed"], "start_deg": t.get("start_deg", 0),
+                                   "clockwise": bool(t.get("clockwise", False))}})
 
     ground = environment.ground_material_xml(preset)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
@@ -185,12 +192,13 @@ def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str
   </world>
 </sdf>
 """
-    return xml, {"world": world, "environment": env_name, "scheme": scheme, "objects": objects, "groups": groups}
+    return xml, {"world": world, "environment": env_name, "scheme": scheme, "camera": config["camera"],
+                 "objects": objects, "groups": groups}
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--config", default=str(CONFIG))
+    ap.add_argument("--config", default=str(CONFIG), help="카메라·표적 설정 파일")
     ap.add_argument("--px4-dir", default=str(Path.home() / "PX4-Autopilot"))
     ap.add_argument("--models-dir", help="PX4 기체 모델 폴더 (기본: <px4-dir>/Tools/simulation/gz/models)")
     ap.add_argument("--env", default="day", help=f"환경 프리셋: {', '.join(environment.names())}")

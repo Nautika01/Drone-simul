@@ -137,8 +137,8 @@ def _scaled_geometry(geometry: ET.Element, scale: float) -> str:
 
 
 def flying_model_xml(name: str, visuals: list[dict], pose: str, linear: tuple[float, float, float],
-                     yaw_rate: float, label: int = 0, scale: float = 1.0) -> str:
-    """보이는 부분만 가진 모델을 만든다. linear 는 기체 기준(앞, 왼쪽, 위) 속도, yaw_rate 는 초당 회전(rad)."""
+                     angular: tuple[float, float, float], label: int = 0, scale: float = 1.0) -> str:
+    """보이는 부분만 가진 모델을 만든다. linear 와 angular 는 기체 기준(앞, 왼쪽, 위 축)의 속도와 회전 속도(rad/s)."""
     parts = []
     for i, v in enumerate(visuals):
         material = ET.tostring(v["material"], encoding="unicode").strip() if v["material"] is not None else ""
@@ -160,16 +160,31 @@ def flying_model_xml(name: str, visuals: list[dict], pose: str, linear: tuple[fl
       </link>
       <plugin filename="gz-sim-velocity-control-system" name="gz::sim::systems::VelocityControl">
         <initial_linear>{linear[0]:.4f} {linear[1]:.4f} {linear[2]:.4f}</initial_linear>
-        <initial_angular>0 0 {yaw_rate:.5f}</initial_angular>
+        <initial_angular>{angular[0]:.5f} {angular[1]:.5f} {angular[2]:.5f}</initial_angular>
       </plugin>{label_xml}
     </model>"""
 
 
-def orbit(center: tuple[float, float], radius: float, altitude: float, speed: float,
-          start_deg: float = 0.0, clockwise: bool = False) -> tuple[str, tuple[float, float, float], float]:
-    """원을 그리며 도는 움직임. (처음 자세, 기체 기준 속도, 회전 속도) 를 돌려준다."""
+MAX_BANK = math.radians(50)
+
+
+def bank_angle(speed: float, radius: float) -> float:
+    """수평 선회에 필요한 기울기(rad). 빠르고 급하게 돌수록 크다."""
+    return min(MAX_BANK, math.atan2(speed * speed, 9.81 * radius))
+
+
+def orbit(center: tuple[float, float], radius: float, altitude: float, speed: float, start_deg: float = 0.0,
+          clockwise: bool = False, bank: bool = False) -> tuple[str, tuple[float, float, float], tuple[float, float, float]]:
+    """원을 그리며 도는 움직임. (처음 자세, 기체 기준 속도, 기체 기준 회전 속도) 를 돌려준다.
+
+    bank 를 켜면 선회 방향으로 기체를 기울인다(고정익처럼). 기울어진 채로 수평 원을 유지하도록
+    회전 속도를 기체 축으로 나눠 준다: 위에서 본 회전 w 는 기체 기준으로 (0, w·sin(기울기), w·cos(기울기)).
+    """
     a = math.radians(start_deg)
     x, y = center[0] + radius * math.cos(a), center[1] + radius * math.sin(a)
     heading = a + (-math.pi / 2 if clockwise else math.pi / 2)   # 원의 접선 방향
     yaw_rate = (-1 if clockwise else 1) * speed / radius
-    return f"{x:.3f} {y:.3f} {altitude:.3f} 0 0 {heading:.5f}", (speed, 0.0, 0.0), yaw_rate
+    # 왼쪽으로 돌 때(yaw_rate > 0) 왼쪽 날개가 내려가야 한다. SDF 의 roll 은 양수일 때 오른쪽 날개가 내려간다
+    roll = -math.copysign(bank_angle(speed, radius), yaw_rate) if bank and speed > 0 else 0.0
+    angular = (0.0, yaw_rate * math.sin(roll), yaw_rate * math.cos(roll))
+    return f"{x:.3f} {y:.3f} {altitude:.3f} {roll:.5f} 0 {heading:.5f}", (speed, 0.0, 0.0), angular

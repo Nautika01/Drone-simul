@@ -16,6 +16,7 @@
   - alerts.jsonl, alerts/ : 물체를 처음 포착한 순간의 빠른 알림과 그 장면
   - frames.jsonl : 프레임별 원본 탐지 기록 (분석용)
   - truth.jsonl  : 프레임별 채점 결과 (정답 센서가 있을 때)
+  - objects.json : 이 실행에 쓴 물체 설정 사본 (거리 분석 src/range_report.py 가 읽는다)
   - drift.jsonl  : 10초 구간별 환경 판정 (모델의 기준이 baselines/ 에 있을 때. src/drift.py 참고)
   - review/, confirmed/ : 각 이벤트에서 신뢰도가 가장 높았던 순간의 이미지
   - missed/, false_alarm/ : 미탐·오탐 장면 이미지 (정답 센서가 있을 때)
@@ -45,6 +46,7 @@ import cv2
 from drift import LEVEL_KO, Monitor, baseline_name, baseline_path, describe, load_profile
 from events import Rules, TrackAggregator, suppress_contained
 from gz_camera import run_and_exit
+from truth import CONFIG as OBJECTS_CONFIG
 from truth import TruthStats, group_names, load_objects, match_frame
 
 GREEN, ORANGE, GRAY = (60, 200, 60), (0, 150, 255), (160, 160, 160)
@@ -218,6 +220,9 @@ def main() -> None:
 
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
+    # 이번 실행에 쓴 물체 설정을 남긴다 (나중에 시뮬을 다른 배치로 다시 켜도 이 실행을 분석할 수 있게)
+    if OBJECTS_CONFIG.is_file():
+        (run_dir / "objects.json").write_text(OBJECTS_CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
     sampler = Sampler(run_dir, args.sample_interval)
 
     dataset = None

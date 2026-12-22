@@ -5,6 +5,7 @@
 #   TARGETS=8 SEED=3 bash scripts/run_sky.sh     # 표적 8대를 무작위로 배치 (SEED 가 같으면 같은 배치)
 #   SCHEME=2class bash scripts/run_sky.sh        # VTOL 을 고정익형으로 채점 (2종 모델을 평가할 때)
 #   HEADLESS=1 bash scripts/run_sky.sh           # Gazebo 창 없이 실행
+#   CONFIG=내설정.json bash scripts/run_sky.sh    # config/sky.json 대신 다른 설정 파일
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -34,6 +35,9 @@ if [ -n "${VIRTUAL_ENV:-}" ]; then
 fi
 
 ARGS=(--models-dir "$MODELS_DIR" --env "${ENV:-day}" --scheme "${SCHEME:-3class}")
+if [ -n "${CONFIG:-}" ]; then
+  ARGS+=(--config "$CONFIG")
+fi
 if [ -n "${TARGETS:-}" ]; then
   ARGS+=(--random "$TARGETS" --seed "${SEED:-0}")
 fi
