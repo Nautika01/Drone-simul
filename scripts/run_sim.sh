@@ -9,6 +9,8 @@
 #   ENV=dusk bash scripts/run_sim.sh                 # 환경 프리셋 (day overcast dusk night desert snow sea)
 #   SEED=3 bash scripts/run_sim.sh                   # 물체 배치를 무작위로 (숫자가 같으면 같은 배치)
 #   SEED=3 VEHICLES=6 PEOPLE=3 BUILDINGS=8 bash scripts/run_sim.sh
+#   LOCATION=busan bash scripts/run_sim.sh           # 지도상 위치 (기본: seoul). seoul incheon daejeon daegu gwangju busan jeju zurich
+#   LOCATION=36.35,127.38,60 bash scripts/run_sim.sh # 위도,경도[,해발고도] 로 직접 지정
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -60,7 +62,9 @@ if [ "$WORLD" = "atr_test" ] || [ ! -f "$WORLD_FILE" ]; then
   cp "$OBJECTS_FILE" "$REPO_DIR/config/active.json"
   echo "물체 배치: $OBJECTS_FILE"
   python3 "$REPO_DIR/scripts/make_world.py" --px4-dir "$PX4_DIR" --name "$WORLD" --config "$REPO_DIR/config/active.json" \
-    --env "${ENV:-default}"
+    --env "${ENV:-default}" --location "${LOCATION:-seoul}"
+  # PX4 버전에 따라 월드 파일의 좌표 대신 환경 변수를 쓰기도 해서 같은 값을 넘겨 둔다
+  eval "$(python3 "$REPO_DIR/scripts/location.py" "${LOCATION:-seoul}")"
 fi
 
 # 정답 센서: 탐지 결과 채점용. 문제가 생기면 GT=0 으로 끄고 실행

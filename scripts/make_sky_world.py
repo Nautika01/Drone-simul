@@ -25,6 +25,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aircraft  # noqa: E402
 import environment  # noqa: E402
+import location  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = REPO / "config" / "sky.json"
@@ -243,6 +244,7 @@ def main() -> None:
                     help="다가오는 표적들이 이 시간(초) 안에 차례로 도착하도록 출발 거리를 정함")
     ap.add_argument("--approach-delay", type=float, default=30.0,
                     help="시뮬 시작 뒤 첫 표적이 도착하기까지의 여유(초). 탐지를 켜는 데 걸리는 시간만큼 준다")
+    ap.add_argument("--location", default="default", help="지도상 위치 (프리셋 이름 또는 위도,경도[,고도])")
     ap.add_argument("--out", default=str(REPO / "worlds" / "sky.sdf"))
     ap.add_argument("--no-active", action="store_true", help="config/active.json 을 쓰지 않음 (시험용)")
     args = ap.parse_args()
@@ -259,6 +261,10 @@ def main() -> None:
         raise SystemExit(f"PX4 기체 모델 폴더를 찾지 못했습니다: {models_dir}\nPX4 가 설치됐는지 확인하세요 (scripts/setup_px4.sh).")
 
     xml, active = build(config, models_dir, args.env, args.scheme)
+    place = location.resolve(args.location)
+    if place:
+        xml = location.apply(xml, place)
+        active["location"] = place
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(xml, encoding="utf-8")

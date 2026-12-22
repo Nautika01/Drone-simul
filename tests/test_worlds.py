@@ -18,6 +18,7 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import aircraft  # noqa: E402
 import environment  # noqa: E402
+import location  # noqa: E402
 import make_layout  # noqa: E402
 import make_sky_world  # noqa: E402
 import make_world  # noqa: E402
@@ -151,6 +152,37 @@ class Environment(unittest.TestCase):
         self.assertEqual(environment.apply(self.WORLD, None), (self.WORLD, []))
         _, missed = environment.apply("<sdf><world name='w'></world></sdf>", environment.load("dusk"))
         self.assertEqual(len(missed), 3)
+
+
+class Location(unittest.TestCase):
+    def test_presets_and_custom_coordinates(self):
+        seoul = location.resolve("seoul")
+        self.assertAlmostEqual(seoul["lat"], 37.5665)
+        self.assertAlmostEqual(seoul["lon"], 126.978)
+        for name in location.names():                        # 한국 프리셋은 한반도 남쪽 범위 안에 있어야 한다
+            p = location.resolve(name)
+            if name != "zurich":
+                self.assertTrue(33 <= p["lat"] <= 38.7 and 124.5 <= p["lon"] <= 131, name)
+        self.assertEqual(location.resolve("36.35,127.38")["alt"], 0.0)
+        self.assertEqual(location.resolve("36.35, 127.38, 60")["alt"], 60.0)
+        self.assertIsNone(location.resolve("default"))
+        self.assertIsNone(location.resolve(None))
+        for bad in ("없는곳", "36.35", "136.0,127.0", "36,127,1,2"):
+            with self.assertRaises(SystemExit):
+                location.resolve(bad)
+
+    def test_apply_replaces_or_inserts_world_origin(self):
+        busan = location.resolve("busan")
+        out = location.apply(Environment.WORLD.replace("</world>", """<spherical_coordinates>
+            <latitude_deg>47.39</latitude_deg><longitude_deg>8.54</longitude_deg><elevation>488</elevation>
+            </spherical_coordinates></world>"""), busan)
+        world = ET.fromstring(out).find("world")
+        self.assertEqual(len(world.findall("spherical_coordinates")), 1)
+        self.assertEqual(world.findtext("spherical_coordinates/latitude_deg"), "35.1796")
+        self.assertEqual(world.findtext("spherical_coordinates/world_frame_orientation"), "ENU")
+        inserted = ET.fromstring(location.apply(Environment.WORLD, busan)).find("world")   # 좌표 항목이 없던 월드
+        self.assertEqual(inserted.findtext("spherical_coordinates/longitude_deg"), "129.0756")
+        self.assertEqual(location.apply(Environment.WORLD, None), Environment.WORLD)
 
 
 class SkyWorld(unittest.TestCase):

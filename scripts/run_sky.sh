@@ -39,6 +39,7 @@ ARGS=(--models-dir "$MODELS_DIR" --env "${ENV:-day}" --scheme "${SCHEME:-3class}
 if [ -n "${CONFIG:-}" ]; then
   ARGS+=(--config "$CONFIG")
 fi
+ARGS+=(--location "${LOCATION:-seoul}")
 if [ -n "${APPROACH:-}" ]; then
   ARGS+=(--approach "$APPROACH" --approach-window "${APPROACH_WINDOW:-90}" --approach-delay "${APPROACH_DELAY:-30}")
 fi

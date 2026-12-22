@@ -22,6 +22,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import environment  # noqa: E402
+import location  # noqa: E402
 
 CONFIG = Path(__file__).resolve().parents[1] / "config" / "objects.json"
 
@@ -119,6 +120,8 @@ def main() -> None:
     ap.add_argument("--name", default="atr_test", help="새 월드 이름")
     ap.add_argument("--config", default=str(CONFIG), help="물체 목록 파일")
     ap.add_argument("--no-fuel", action="store_true", help="인터넷 모델 대신 단순 도형 배치")
+    ap.add_argument("--location", default="default",
+                    help=f"지도상 위치: default(PX4 기본값 그대로), {', '.join(location.names())}, 또는 위도,경도[,고도]")
     ap.add_argument("--env", default="default",
                     help=f"환경 프리셋: default(PX4 기본 그대로), {', '.join(environment.names())}")
     args = ap.parse_args()
@@ -136,6 +139,7 @@ def main() -> None:
         raise SystemExit("default.sdf 형식이 예상과 다릅니다. 파일을 열어 <world name=...> 를 확인하세요.")
 
     text = text.replace('<world name="default">', f'<world name="{args.name}">', 1)
+    text = location.apply(text, location.resolve(args.location))
     text, missed = environment.apply(text, environment.load(args.env))
     if missed:
         print(f"[주의] 환경 프리셋에서 적용하지 못한 항목: {', '.join(missed)} (PX4 기본 월드의 형식이 예상과 다름)")

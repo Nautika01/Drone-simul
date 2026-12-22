@@ -408,7 +408,7 @@ python3 src/detect.py --model models/sim/weights/best.pt --fly
 - 새 환경을 검증해 학습에 넣었다면 그 실행을 포함해 기준을 다시 만든다.
 - 기준값의 여유 폭은 `src/drift.py` 의 `SIGNALS` 에 있다. 실제 기록으로 포착률·헛경고율을 보면서 조정한다.
 
-## 13. 환경 바꾸기 (조명, 배치)
+## 13. 환경 바꾸기 (위치, 조명, 배치)
 
 같은 모델이라도 환경이 바뀌면 성능이 달라진다. 조명과 물체 배치를 명령 한 줄로 바꿔 가며 확인할 수 있다.
 
@@ -416,7 +416,14 @@ python3 src/detect.py --model models/sim/weights/best.pt --fly
 ENV=dusk bash scripts/run_sim.sh                 # 조명·지면 프리셋
 SEED=3 bash scripts/run_sim.sh                   # 물체 배치를 무작위로 (숫자가 같으면 같은 배치)
 SEED=3 VEHICLES=6 PEOPLE=3 BUILDINGS=8 ENV=overcast bash scripts/run_sim.sh
+LOCATION=busan bash scripts/run_sim.sh           # 지도상 위치 (기본: seoul)
+LOCATION=36.35,127.38,60 bash scripts/run_sim.sh # 위도,경도[,해발고도] 로 직접 지정
 ```
+
+**위치.** 시뮬레이션은 기본으로 한국(서울 시청 부근 좌표)에서 뜬다. QGC 지도에 드론이 그 위치에 표시되고 GPS 좌표도 그에 맞게 나온다.
+프리셋은 `seoul incheon daejeon daegu gwangju busan jeju zurich` 이고 `config/locations.json` 에 추가할 수 있다.
+바뀌는 것은 좌표뿐이다. Gazebo 안의 지형은 어디서나 같은 평지이고, 그 지역의 실제 지형·건물·위성사진이 나오는 것은 아니다.
+QGC 지도에는 실제 위성사진이 깔리지만 그건 QGC 의 배경일 뿐 드론 카메라에는 찍히지 않는다.
 
 | 프리셋 | 내용 |
 |---|---|
