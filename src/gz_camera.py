@@ -1,0 +1,135 @@
+"""Gazebo 카메라 영상을 파이썬(numpy/OpenCV)으로 받아오는 헬퍼.
+
+ROS 2 없이 Gazebo 자체 통신(gz-transport)으로 카메라 토픽을 구독한다.
+PX4 설치 스크립트가 깔아주는 Gazebo Harmonic 기준이며,
+다른 Gazebo 버전의 파이썬 바인딩도 순서대로 시도한다.
+"""
+
+from __future__ import annotations
+
+import importlib
+import subprocess
+import threading
+import time
+
+import numpy as np
+
+# (transport 모듈, msgs 모듈) - Harmonic, Ionic, Jetty, 버전 없는 이름 순
+_GZ_MODULES = (
+    ("gz.transport13", "gz.msgs10"),
+    ("gz.transport14", "gz.msgs11"),
+    ("gz.transport15", "gz.msgs12"),
+    ("gz.transport", "gz.msgs"),
+)
+
+# gz.msgs.PixelFormatType 값 (enum 조회 실패 시 사용하는 기본값)
+_FALLBACK_FORMATS = {"L_INT8": 1, "RGB_INT8": 3, "RGBA_INT8": 4, "BGRA_INT8": 5, "BGR_INT8": 8}
+
+
+def _import_gz():
+    for transport_name, msgs_name in _GZ_MODULES:
+        try:
+            node_cls = importlib.import_module(transport_name).Node
+            image_pb2 = importlib.import_module(msgs_name + ".image_pb2")
+            return node_cls, image_pb2
+        except ImportError:
+            continue
+    raise SystemExit(
+        "Gazebo 파이썬 바인딩을 찾지 못했습니다.\n"
+        "  sudo apt install python3-gz-transport13 python3-gz-msgs10\n"
+        "가상환경은 --system-site-packages 옵션으로 만들어야 합니다 (scripts/setup_px4.sh 참고)."
+    )
+
+
+def _format_value(image_pb2, name: str) -> int:
+    try:
+        return image_pb2.PixelFormatType.Value(name)
+    except Exception:
+        return _FALLBACK_FORMATS[name]
+
+
+def list_image_topics() -> list[str]:
+    """현재 실행 중인 Gazebo에서 카메라 영상으로 보이는 토픽 목록."""
+    try:
+        out = subprocess.run(
+            ["gz", "topic", "-l"], capture_output=True, text=True, timeout=10
+        ).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    topics = []
+    for line in out.splitlines():
+        t = line.strip()
+        if not t or "depth" in t:
+            continue
+        if t.endswith("/image") or t == "/camera" or t.endswith("/camera"):
+            topics.append(t)
+    return topics
+
+
+def wait_for_image_topic(timeout: float = 60.0) -> str:
+    """카메라 토픽이 나타날 때까지 기다렸다가 첫 번째 토픽을 돌려준다."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        topics = list_image_topics()
+        if topics:
+            return topics[0]
+        time.sleep(2.0)
+    raise SystemExit(
+        "카메라 토픽을 찾지 못했습니다. 시뮬레이션이 카메라 모델(gz_x500_mono_cam)로 "
+        "실행 중인지 확인하세요. (확인: gz topic -l | grep image)"
+    )
+
+
+def image_to_bgr(msg, image_pb2=None) -> np.ndarray:
+    """gz.msgs.Image -> OpenCV BGR 배열 (H, W, 3)."""
+    h, w = int(msg.height), int(msg.width)
+    buf = np.frombuffer(msg.data, dtype=np.uint8)
+    step = int(getattr(msg, "step", 0)) or (len(buf) // h)
+    ch = step // w
+    arr = buf[: h * step].reshape(h, step)[:, : w * ch].reshape(h, w, ch)
+
+    fmt = int(msg.pixel_format_type)
+
+    def is_fmt(name: str) -> bool:
+        value = _format_value(image_pb2, name) if image_pb2 else _FALLBACK_FORMATS[name]
+        return fmt == value
+
+    if ch == 1 or is_fmt("L_INT8"):
+        return np.repeat(arr[:, :, :1], 3, axis=2)
+    if is_fmt("BGR_INT8") or is_fmt("BGRA_INT8"):
+        return np.ascontiguousarray(arr[:, :, :3])
+    # RGB_INT8, RGBA_INT8 및 그 외: RGB 순서로 보고 뒤집는다
+    return np.ascontiguousarray(arr[:, :, 2::-1])
+
+
+class GzCamera:
+    """Gazebo 카메라 토픽을 구독하고 가장 최근 프레임을 보관한다."""
+
+    def __init__(self, topic: str | None = None, wait: float = 60.0):
+        node_cls, self._image_pb2 = _import_gz()
+        self.topic = topic or wait_for_image_topic(wait)
+        self._cond = threading.Condition()
+        self._frame = None
+        self._stamp = 0.0
+        self._count = 0
+        self._node = node_cls()
+        if not self._node.subscribe(self._image_pb2.Image, self.topic, self._on_image):
+            raise SystemExit(f"토픽 구독 실패: {self.topic}")
+
+    def _on_image(self, msg) -> None:
+        frame = image_to_bgr(msg, self._image_pb2)
+        stamp = msg.header.stamp.sec + msg.header.stamp.nsec * 1e-9
+        with self._cond:
+            self._frame, self._stamp = frame, stamp
+            self._count += 1
+            self._cond.notify_all()
+
+    def read(self, last_count: int = 0, timeout: float = 5.0):
+        """last_count 이후의 새 프레임을 기다린다.
+
+        반환: (frame, 시뮬레이션 시각[초], 프레임 번호). 시간 내에 새 프레임이 없으면 (None, 0.0, last_count).
+        """
+        with self._cond:
+            if not self._cond.wait_for(lambda: self._count > last_count, timeout):
+                return None, 0.0, last_count
+            return self._frame, self._stamp, self._count
