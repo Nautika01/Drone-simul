@@ -7,3 +7,4 @@ captures/
 datasets/
 config/active.json
 models/
+baselines/

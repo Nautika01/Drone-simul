@@ -213,6 +213,26 @@ class PrepareEndToEnd(unittest.TestCase):
 
 
 class PrepareUnits(unittest.TestCase):
+    def test_forked_copies_are_recognised(self):
+        config = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))
+        find = lambda project, names, assign=None: prepare.identify_source(project, "folder", names, config, assign)  # noqa: E731
+        self.assertEqual(find("drone-dqeaq", ["a"]), ("drone-dqeaq", "프로젝트 이름"))
+        # 자기 워크스페이스로 복사하면 이름 뒤에 글자가 붙는다
+        self.assertEqual(find("drone-dqeaq-byunl", ["a"]), ("drone-dqeaq", "복사본 이름"))
+        self.assertEqual(find("drone-tbxzo-x1y2z", ["a", "b", "c"]), ("drone-tbxzo", "복사본 이름"))
+        self.assertEqual(find("fpv-drone-dataset-abcde", ["Drone"]), ("fpv-drone-dataset", "복사본 이름"))
+        # 이름이 완전히 달라도 클래스 구성으로 알아본다
+        self.assertEqual(find("my-copy", ["drone"]), ("fpv-drone-dataset", "클래스 구성"))
+        self.assertEqual(find("my-copy", ["FixedWing"]), ("uav-1xjsf", "클래스 구성"))
+        self.assertEqual(find("my-copy", ["Fixed-wing drone", "Single-Rotor drone"]), ("drone-dqeaq", "클래스 구성"))
+        # 못 알아보면 근거가 없다
+        self.assertEqual(find("my-copy", ["bird"]), ("my-copy", None))
+        self.assertEqual(find("drone", ["x"]), ("drone", None))
+        # 직접 지정이 가장 우선
+        self.assertEqual(find("my-copy", ["bird"], {"folder": "drone-tbxzo"}), ("drone-tbxzo", "직접 지정"))
+        with self.assertRaises(SystemExit):
+            find("my-copy", ["bird"], {"folder": "없는출처"})
+
     def test_original_stem_and_video_group(self):
         self.assertEqual(prepare.original_stem("flight1_mp4-0034_jpg.rf.3f9a2b.jpg"), "flight1_mp4-0034")
         self.assertEqual(prepare.original_stem("IMG_2022_png.rf.abc.png"), "IMG_2022")

@@ -16,6 +16,7 @@
   - alerts.jsonl, alerts/ : 물체를 처음 포착한 순간의 빠른 알림과 그 장면
   - frames.jsonl : 프레임별 원본 탐지 기록 (분석용)
   - truth.jsonl  : 프레임별 채점 결과 (정답 센서가 있을 때)
+  - drift.jsonl  : 10초 구간별 환경 판정 (모델의 기준이 baselines/ 에 있을 때. src/drift.py 참고)
   - review/, confirmed/ : 각 이벤트에서 신뢰도가 가장 높았던 순간의 이미지
   - missed/, false_alarm/ : 미탐·오탐 장면 이미지 (정답 센서가 있을 때)
 
@@ -41,6 +42,7 @@ from pathlib import Path
 
 import cv2
 
+from drift import LEVEL_KO, Monitor, baseline_name, baseline_path, describe, load_profile
 from events import Rules, TrackAggregator, suppress_contained
 from gz_camera import run_and_exit
 from truth import TruthStats, group_names, load_objects, match_frame
@@ -169,6 +171,8 @@ def main() -> None:
                     help="자동 비행(scripts/fly_route.py)을 함께 시작하고 비행이 끝나면 종료")
     ap.add_argument("--save-dataset", metavar="NAME", help="정답 박스를 학습 데이터로 저장 (datasets/NAME/)")
     ap.add_argument("--dataset-interval", type=float, default=0.5, help="학습 데이터 저장 간격(초)")
+    ap.add_argument("--baseline", default="auto",
+                    help="환경 변화 감지에 쓸 기준 이름 또는 파일. auto=모델 이름으로 찾음, none=끔")
     ap.add_argument("--label", help="이 실행에 붙일 메모 (예: 기본모델, 학습후). 결과 요약에 기록됨")
     ap.add_argument("--out", default="runs", help="결과 폴더")
     ap.add_argument("--no-show", action="store_true", help="창을 띄우지 않음")
@@ -199,6 +203,15 @@ def main() -> None:
     rules = Rules(conf_high=args.conf_high, min_frames=args.min_frames, timeout=args.timeout)
     agg = TrackAggregator(rules)
 
+    monitor = None
+    if args.baseline != "none":
+        wanted_base = baseline_name(args.model) if args.baseline == "auto" else args.baseline
+        profile = load_profile(wanted_base)
+        if profile is not None:
+            monitor = Monitor(profile)
+        elif args.baseline != "auto":
+            raise SystemExit(f"기준 파일이 없습니다: {baseline_path(wanted_base)}")
+
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     sampler = Sampler(run_dir, args.sample_interval)
@@ -219,11 +232,27 @@ def main() -> None:
     flight_failed = False
     events_path = run_dir / "events.jsonl"
     print(f"입력: {cam.topic}\n모델: {args.model} / 추적기: {args.tracker}")
-    print(f"정답: {truth_src.topic if truth_src else '사용 안 함'}\n기록: {run_dir}/")
+    print(f"정답: {truth_src.topic if truth_src else '사용 안 함'}")
+    if monitor is not None:
+        print(f"환경 변화 감지: 기준 '{monitor.profile['name']}' 사용")
+    else:
+        print("환경 변화 감지: 이 모델의 기준이 없어 생략 (만드는 법: python3 src/drift.py baseline <잘 동작한 실행 폴더>)")
+    print(f"기록: {run_dir}/")
 
     totals = {"confirmed": 0, "review": 0, "noise": 0}
     min_period = 1.0 / args.max_fps if args.max_fps > 0 and not args.source else 0.0
     count = 0
+    processed = 0  # 실제로 탐지를 돌린 프레임 순번 (추적 깜빡임을 셀 때 쓴다)
+
+    def env_report(windows: list[dict], drift_log) -> None:
+        """환경 판정 구간을 기록하고, 주의·경고면 화면에 알린다."""
+        for w in windows:
+            drift_log.write(json.dumps(w, ensure_ascii=False) + "\n")
+            drift_log.flush()
+            if w["level"] in ("caution", "warning"):
+                why = "; ".join(describe(a) for a in w["abnormal"])
+                print(f"[환경 {LEVEL_KO[w['level']]}] {w['t0']:.0f}~{w['t1']:.0f}초 구간이 평소와 다름 -> "
+                      f"이 구간의 탐지 결과는 덜 믿을 것 | {why}")
 
     def report(closed: list[dict], events_log) -> None:
         for ev in closed:
@@ -257,16 +286,20 @@ def main() -> None:
             cv2.imwrite(str(path), image)
             alert["image"] = str(path)
         alert["wall_time"] = datetime.now().isoformat(timespec="milliseconds")
+        if monitor is not None:
+            alert["env_level"] = monitor.level  # 이 알림이 나온 시점의 환경 판정
         alerts_log.write(json.dumps(alert, ensure_ascii=False) + "\n")
         alerts_log.flush()
         level = "확정 수준" if alert["level"] == "confirmed" else "검토 필요"
-        print(f"[알림 #{alert['alert_id']}] {alert['class']} 포착 · 신뢰도 {alert['max_conf']:.2f} · {level} "
+        env = f" · 환경 {LEVEL_KO[alert['env_level']]} 상태" if alert.get("env_level") in ("caution", "warning") else ""
+        print(f"[알림 #{alert['alert_id']}] {alert['class']} 포착 · 신뢰도 {alert['max_conf']:.2f} · {level}{env} "
               f"(처음 보인 뒤 {alert['seconds_since_first_seen']:.1f}초)")
 
     with events_path.open("a", encoding="utf-8") as events_log, \
             (run_dir / "alerts.jsonl").open("a", encoding="utf-8") as alerts_log, \
             (run_dir / "frames.jsonl").open("a", encoding="utf-8") as frames_log, \
-            (run_dir / "truth.jsonl").open("a", encoding="utf-8") as truth_log:
+            (run_dir / "truth.jsonl").open("a", encoding="utf-8") as truth_log, \
+            (run_dir / "drift.jsonl").open("a", encoding="utf-8") as drift_log:
         try:
             while True:
                 t0 = time.time()
@@ -289,6 +322,9 @@ def main() -> None:
                                            "conf": round(float(conf), 3),
                                            "box": [int(v) for v in xyxy]})
                 detections = suppress_contained(detections, lambda c: class_group.get(c, c), args.merge_contained)
+                processed += 1
+                if monitor is not None:
+                    env_report(monitor.update(sim_t, detections, processed), drift_log)
 
                 # 정답 비교 (탐지를 끝낸 뒤에 조회해야 같은 시각의 정답이 도착해 있다)
                 scored = None
@@ -321,7 +357,7 @@ def main() -> None:
                 report(closed, events_log)
 
                 if detections:
-                    frames_log.write(json.dumps({"sim_time": round(sim_t, 3), "frame": count,
+                    frames_log.write(json.dumps({"sim_time": round(sim_t, 3), "frame": count, "n": processed,
                                                  "detections": detections}, ensure_ascii=False) + "\n")
 
                 if not args.no_show:
@@ -350,6 +386,10 @@ def main() -> None:
                     if truth_src is not None:
                         status += f" | truth frames {stats.frames}"
                     cv2.putText(view, status, (10, 25), cv2.FONT_HERSHEY_SIMPLEX, 0.6, GRAY, 2)
+                    if monitor is not None and monitor.level in ("caution", "warning"):
+                        text = "ENV WARNING: results less reliable" if monitor.level == "warning" else "ENV CAUTION"
+                        cv2.putText(view, text, (10, 55), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
+                                    RED if monitor.level == "warning" else ORANGE, 2)
                     cv2.imshow("detections (q: quit)", view)
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
@@ -372,6 +412,8 @@ def main() -> None:
             print("\n중단됨 - 진행 중이던 이벤트를 마무리합니다")
         finally:
             report(agg.flush(), events_log)
+            if monitor is not None:
+                env_report(monitor.flush(), drift_log)
             if flight is not None and flight.poll() is None:
                 # 탐지를 먼저 끝냈으면 드론은 출발점으로 복귀시킨다
                 flight.send_signal(signal.SIGINT)
@@ -384,10 +426,14 @@ def main() -> None:
     meta = {"model": args.model, "label": args.label, "conf_low": args.conf_low, "conf_high": args.conf_high,
             "route": args.fly, "flight_failed": flight_failed, "input": cam.topic, "frames": count,
             "events": totals, "timeout": args.timeout, "truth_tolerance": args.truth_tolerance,
-            "truth_frames": stats.frames if truth_src is not None else None}
+            "truth_frames": stats.frames if truth_src is not None else None,
+            "baseline": monitor.profile["name"] if monitor is not None else None,
+            "env_windows": dict(monitor.counts) if monitor is not None else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     if dataset is not None:
         print(dataset.summary())
+    if monitor is not None:
+        print(monitor.summary())
     if truth_src is not None:
         if stats.frames == 0:
             print("정답 센서에서 받은 데이터로 채점한 프레임이 없습니다. "

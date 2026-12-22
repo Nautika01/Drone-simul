@@ -146,17 +146,51 @@ def extract_sources(zips_dir: Path, raw_dir: Path) -> list[Path]:
     return roots
 
 
-def scan_source(root: Path, config: dict) -> tuple[dict, list[dict], Counter]:
+def identify_source(project: str, folder: str, names: list[str], config: dict,
+                    assign: dict | None = None) -> tuple[str, str | None]:
+    """이 데이터셋이 설정의 어느 출처인지 찾는다. (출처 키, 알아본 근거) 를 돌려준다.
+
+    Roboflow 에서 자기 워크스페이스로 복사(Fork)한 뒤 받으면 프로젝트 이름이 바뀐다.
+    그래서 이름이 안 맞으면 클래스 구성(match)으로 한 번 더 찾는다. 못 찾으면 근거가 None 이다.
+    """
+    sources = config["sources"]
+    for name in (project, folder):
+        if assign and name in assign:
+            if assign[name] not in sources:
+                raise SystemExit(f"--assign 의 대상 '{assign[name]}' 이 설정에 없습니다. 쓸 수 있는 값: {', '.join(sources)}")
+            return assign[name], "직접 지정"
+    if project in sources:
+        return project, "프로젝트 이름"
+    # 복사본은 '원래이름-임의글자' 꼴이다 (예: drone-dqeaq-byunl). 가장 길게 맞는 것을 고른다
+    prefixed = [key for key in sources if project.startswith(key + "-")]
+    if prefixed:
+        return max(prefixed, key=len), "복사본 이름"
+    lowered = {n.strip().lower() for n in names}
+    hits = []
+    for key, spec in sources.items():
+        match = spec.get("match") or {}
+        exact, include = match.get("classes_exact"), match.get("classes_include")
+        if exact is not None and lowered == {c.lower() for c in exact}:
+            hits.append(key)
+        elif include is not None and {c.lower() for c in include} <= lowered:
+            hits.append(key)
+    if len(hits) == 1:
+        return hits[0], "클래스 구성"
+    return project, None
+
+
+def scan_source(root: Path, config: dict, assign: dict | None = None) -> tuple[dict, list[dict], Counter]:
     """풀린 데이터셋 하나를 훑어 이미지별 정보를 모은다."""
     yaml_path = next(iter(sorted(root.rglob("data.yaml"))), None)
     if yaml_path is None:
         raise SystemExit(f"data.yaml 이 없습니다: {root}")
     meta = parse_data_yaml(yaml_path)
     base = yaml_path.parent
-    project = str(meta["roboflow"].get("project") or root.name)
-    known = config["sources"].get(project)
+    original = str(meta["roboflow"].get("project") or root.name)
+    project, matched_by = identify_source(original, root.name, meta["names"], config, assign)
+    known = config["sources"].get(project) if matched_by else None
     info = {"key": project, "root": str(root), "names": meta["names"],
-            "version": meta["roboflow"].get("version"),
+            "version": meta["roboflow"].get("version"), "project_in_zip": original, "matched_by": matched_by,
             "license_in_zip": meta["roboflow"].get("license"), "known": known is not None,
             **({"title": project, "role": "train", "priority": 99, "url": meta["roboflow"].get("url", ""),
                 "license": meta["roboflow"].get("license", "미확인")} | (known or {}))}
@@ -489,6 +523,8 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
     for key, info in infos.items():
         role = "외부 시험용" if info["role"] == "test" else "학습용"
         mark = "" if info["known"] else " (설정에 없는 데이터셋)"
+        if info["known"] and info["matched_by"] != "프로젝트 이름":
+            mark = f" ({info['matched_by']}(으)로 알아봄, zip 안 이름: {info['project_in_zip']})"
         lines.append(f"| {info['title']}{mark} | {role} | {info['version'] or '-'} | {info['license']} | "
                      f"{info['license_in_zip'] or '-'} | {info['url']} |")
     lines += ["", "라이선스는 게시자가 고른 표기다. 원본 이미지의 권리까지 보증하지는 않으므로, "
@@ -607,14 +643,28 @@ def run(args) -> dict:
     roots = extract_sources(Path(args.zips), raw)
     if not roots:
         raise SystemExit(f"zip 파일이나 풀린 데이터셋을 찾지 못했습니다: {args.zips}")
-    infos, items, scan_issues = {}, [], {}
+    infos, items, scan_issues, unknown = {}, [], {}, []
     for root in roots:
-        info, found, issues = scan_source(root, config)
+        info, found, issues = scan_source(root, config, getattr(args, "assign", None))
         if info["key"] in infos:
-            raise SystemExit(f"같은 데이터셋이 두 번 들어 있습니다: {info['key']} ({root})")
+            raise SystemExit(f"같은 데이터셋이 두 번 들어 있습니다: {info['key']} ({root})\n"
+                             "같은 데이터의 zip 이 두 개면 하나를 폴더에서 빼세요. 서로 다른 데이터인데 이렇게 나오면 "
+                             "--assign <zip 이름>=<출처> 로 직접 지정하세요.")
         infos[info["key"]], scan_issues[info["key"]] = info, issues
         items += found
-        print(f"  {info['title']}: {len(found)}장, 클래스 {info['names']}")
+        if info["known"]:
+            how = "" if info["matched_by"] == "프로젝트 이름" else f" [{info['matched_by']}(으)로 알아봄: {info['project_in_zip']}]"
+            print(f"  {info['title']}: {len(found)}장, 클래스 {info['names']}{how}")
+        else:
+            unknown.append((root.name, info))
+            print(f"  [알 수 없는 데이터셋] {root.name}: {len(found)}장, 클래스 {info['names']}")
+    if unknown:
+        print("\n  [주의] 위 데이터셋은 설정(data/sources.json)의 어느 출처인지 알아보지 못했습니다.\n"
+              "  이대로 진행하면 일반 규칙으로만 클래스를 바꾸고 전부 학습용으로 넣습니다.\n"
+              "  어느 것인지 알려주려면 다시 실행하면서 다음처럼 지정하세요:")
+        for folder, _ in unknown:
+            print(f"    --assign {folder}=<{' | '.join(config['sources'])}>")
+        print()
 
     print("2/6 클래스 통일")
     mapping = apply_class_mapping(items, infos, config)
@@ -676,7 +726,17 @@ def main() -> None:
     ap.add_argument("--test", type=float, default=0.15, help="시험용 비율")
     ap.add_argument("--review-samples", type=int, default=48, help="검토용 이미지 한 장에 넣을 표본 수")
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--assign", action="append", default=[], metavar="ZIP이름=출처",
+                    help="알아보지 못한 데이터셋이 어느 출처인지 직접 지정 (여러 번 쓸 수 있음). "
+                         "예: --assign drone-dataset-2.v1i.yolov8=drone-tbxzo")
     args = ap.parse_args()
+    pairs = {}
+    for text in args.assign:
+        if "=" not in text:
+            raise SystemExit(f"--assign 은 'zip이름=출처' 형식입니다: {text}")
+        name, key = text.split("=", 1)
+        pairs[name.strip().removesuffix(".zip")] = key.strip()
+    args.assign = pairs
     if not 0 <= args.near_dup <= 10:
         raise SystemExit("--near-dup 은 0~10 사이로 지정하세요.")
     run(args)

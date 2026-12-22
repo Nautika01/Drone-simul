@@ -22,6 +22,7 @@ import streamlit as st
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "src"))
 from analyze import table  # noqa: E402
+from drift import LEVEL_KO, describe  # noqa: E402
 
 RUNS = Path(os.environ.get("RUNS_DIR", REPO / "runs"))
 
@@ -126,6 +127,13 @@ needs_review = [e for e in events if e["status"] == "review"]
 pending = [e for e in needs_review if e["event_id"] not in reviews]
 confirmed = [e for e in events if e["status"] == "confirmed"]
 truth_rows = read_jsonl(run / "truth.jsonl")
+drift_rows = read_jsonl(run / "drift.jsonl")
+
+
+def env_at(sim_time: float) -> dict | None:
+    """그 시각이 속한 환경 판정 구간."""
+    return next((w for w in drift_rows if w["t0"] <= sim_time < w["t1"]), None)
+
 
 c1, c2, c3, c4 = st.columns(4)
 c1.metric("검토 대기", len(pending))
@@ -133,8 +141,14 @@ c2.metric("검토 완료", len(needs_review) - len(pending))
 c3.metric("확정 이벤트", len(confirmed))
 c4.metric("노이즈(전달 안 함)", sum(e["status"] == "noise" for e in events))
 
-tab_queue, tab_done, tab_alerts, tab_missed, tab_false, tab_confirmed, tab_summary = st.tabs(
-    ["검토 대기", "검토 완료", "알림 기록", "미탐 장면", "오탐 장면", "확정 이벤트", "요약"])
+warned = [w for w in drift_rows if w["level"] == "warning"]
+if warned:
+    spans = ", ".join(f"{w['t0']:.0f}~{w['t1']:.0f}초" for w in warned[:6]) + (" 등" if len(warned) > 6 else "")
+    st.warning(f"환경 경고 {len(warned)}개 구간 ({spans}): 탐지 결과가 평소와 달랐습니다. "
+               "이 구간에서는 놓친 물체가 있을 수 있으니 '환경 판정' 탭을 확인하세요.")
+
+tab_queue, tab_done, tab_alerts, tab_env, tab_missed, tab_false, tab_confirmed, tab_summary = st.tabs(
+    ["검토 대기", "검토 완료", "알림 기록", "환경 판정", "미탐 장면", "오탐 장면", "확정 이벤트", "요약"])
 
 with tab_queue:
     if not pending:
@@ -152,6 +166,9 @@ with tab_queue:
             st.markdown("**검토가 필요한 이유**")
             for reason in event["reasons"]:
                 st.markdown(f"- {REASONS.get(reason, reason)}")
+            env = env_at(event["first_sim_time"])
+            if env and env["level"] in ("caution", "warning"):
+                st.warning(f"환경 {LEVEL_KO[env['level']]} 구간에서 나온 탐지입니다. 평소보다 덜 믿을 만합니다.")
             votes = ", ".join(f"{k} {v}회" for k, v in event["class_votes"].items())
             st.markdown(
                 f"- 관측: {event['duration']:.1f}초 동안 {event['frames']}프레임\n"
@@ -197,8 +214,39 @@ with tab_alerts:
         st.dataframe([{"알림": a["alert_id"], "종류": a["class"],
                        "수준": "확정 수준" if a["level"] == "confirmed" else "검토 필요",
                        "신뢰도": a["max_conf"], "시뮬 시각(초)": a["sim_time"],
-                       "포착까지(초)": a["seconds_since_first_seen"], "기록 시각": a.get("wall_time", "")}
+                       "포착까지(초)": a["seconds_since_first_seen"],
+                       "환경": LEVEL_KO.get((env_at(a["sim_time"]) or {}).get("level"), "-"),
+                       "기록 시각": a.get("wall_time", "")}
                       for a in alerts], width="stretch", hide_index=True)
+
+with tab_env:
+    st.caption("10초 구간마다 탐지 결과가 '평소 모습(기준)'과 얼마나 다른지 본 것. 정답 없이 계산하므로 실제 운용에서도 쓸 수 있다. "
+               "한 번도 탐지되지 않은 물체는 신호를 남기지 않으므로, 정상이라고 놓친 것이 없다는 뜻은 아니다.")
+    if not drift_rows:
+        st.info("환경 판정 기록이 없습니다. 이 모델의 기준을 만든 뒤 "
+                "`python3 src/drift.py check <실행 폴더>` 를 실행하면 여기에 나타납니다.")
+    else:
+        levels = Counter(w["level"] for w in drift_rows)
+        e1, e2, e3, e4 = st.columns(4)
+        e1.metric("경고", levels["warning"])
+        e2.metric("주의", levels["caution"])
+        e3.metric("정상", levels["normal"])
+        e4.metric("판단 보류", levels["unknown"])
+        rows = []
+        for w in drift_rows:
+            row = {"구간(초)": f"{w['t0']:.0f}~{w['t1']:.0f}", "판정": LEVEL_KO[w["level"]], "탐지 수": w["detections"]}
+            tp, fn = 0, 0
+            for r in truth_rows:
+                if w["t0"] <= r["sim_time"] < w["t1"]:
+                    tp += len(r["tp"])
+                    fn += len(r["fn"])
+            if show_truth and truth_rows:
+                row["실제 인식률(%)"] = round(100 * tp / (tp + fn)) if tp + fn else None
+            row["기준을 넘은 신호"] = "; ".join(describe(a) for a in w["abnormal"])
+            rows.append(row)
+        st.dataframe(rows, width="stretch", hide_index=True)
+        if show_truth and truth_rows:
+            st.caption("'실제 인식률'은 시뮬레이션 정답으로 계산한 값이다. 경고가 뜬 구간의 인식률이 실제로 낮았는지 비교해 본다.")
 
 with tab_missed:
     st.caption("화면에 보였는데 모델이 탐지하지 못한 물체. 빨간 박스가 놓친 위치다. 정답 센서가 있는 시뮬레이션에서만 알 수 있다.")
