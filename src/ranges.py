@@ -25,6 +25,29 @@ def position(motion: dict, t: float) -> tuple[float, float, float]:
     return cx + motion["radius"] * math.cos(a), cy + motion["radius"] * math.sin(a), motion["altitude"]
 
 
+def time_of_closest(motion: dict, camera: dict, after: float) -> float:
+    """after 이후에 표적이 카메라에 가장 가까워지는 시각.
+
+    화면 밖으로 나간 뒤의 일이라도 움직임을 알고 있으므로 계산할 수 있다 (경보 시간을 재는 데 쓴다).
+    """
+    if motion.get("type") == "line":
+        if motion["speed"] <= 0:
+            return after
+        heading = math.radians(motion["heading_deg"])
+        x0, y0 = motion["start"]
+        # 진행 방향으로 카메라 바로 옆(또는 위)을 지나는 순간
+        t = -(x0 * math.cos(heading) + y0 * math.sin(heading)) / motion["speed"]
+        return max(after, t)
+    rate = motion["speed"] / motion["radius"] * (-1 if motion.get("clockwise") else 1)
+    if rate == 0:
+        return after
+    cx, cy = motion["center"]
+    toward_camera = math.atan2(-cy, -cx)                    # 원 위에서 카메라에 가장 가까운 지점의 각도
+    period = 2 * math.pi / abs(rate)
+    t = (toward_camera - math.radians(motion.get("start_deg", 0))) / rate
+    return t + math.ceil((after - t) / period - 1e-9) * period
+
+
 def camera_position(camera: dict) -> tuple[float, float, float]:
     return 0.0, 0.0, float(camera.get("height_m", 1.5))
 

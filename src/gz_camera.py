@@ -203,7 +203,29 @@ class GtBoxes:
             newest = self.latest()
             if newest is not None and newest >= sim_t + tolerance:
                 return boxes, dt
+            if not self.expects(sim_t, tolerance):
+                return boxes, dt
             time.sleep(0.01)
+
+    def period(self) -> float | None:
+        """정답이 나오는 간격(초). 아직 몇 개 못 받았으면 None."""
+        with self._lock:
+            stamps = [s for s, _ in self._items[-12:]]
+        gaps = sorted(b - a for a, b in zip(stamps, stamps[1:]) if b - a > 1e-6)
+        return gaps[len(gaps) // 2] if len(gaps) >= 3 else None
+
+    def expects(self, sim_t: float, tolerance: float) -> bool:
+        """이 시각에 맞는 정답이 앞으로 올 수 있는가.
+
+        정답 센서는 카메라보다 드물게 찍는다 (예: 카메라 30Hz, 정답 10Hz). 정답이 찍히는 시각은 일정한 간격으로
+        이어지므로, 그 사이에 낀 프레임은 기다려도 정답이 오지 않는다. 그런 프레임은 기다리지 않게 한다.
+        간격을 아직 모르면 올 수 있다고 본다.
+        """
+        period, newest = self.period(), self.latest()
+        if period is None or newest is None:
+            return True
+        steps = round((sim_t - newest) / period)
+        return abs(newest + steps * period - sim_t) <= tolerance
 
 
 def run_and_exit(main) -> None:

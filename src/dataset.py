@@ -18,13 +18,13 @@ import cv2
 
 class DatasetWriter:
     def __init__(self, root: str | Path, class_names: list[str], run_id: str,
-                 interval: float = 0.5, tolerance: float = 0.02, min_size: int = 8, block: float = 10.0):
+                 interval: float = 0.5, tolerance: float = 0.02, min_size: int = 6, block: float = 10.0):
         self.root = Path(root)
         self.class_names = class_names
         self.run_id = run_id
         self.interval = interval      # 저장 간격 (시뮬 초)
         self.tolerance = tolerance    # 영상과 정답의 시각 차이 허용치 (초)
-        self.min_size = min_size      # 이보다 작은 정답 박스는 라벨에서 제외 (픽셀)
+        self.min_size = min_size      # 긴 변이 이보다 작은 정답 박스는 라벨에서 제외 (픽셀)
         self.block = block
         self._last_t: float | None = None
         self.saved = {"train": 0, "val": 0}
@@ -58,7 +58,10 @@ class DatasetWriter:
             x1, x2 = max(0.0, min(x1, x2)), min(float(w), max(x1, x2))
             y1, y2 = max(0.0, min(y1, y2)), min(float(h), max(y1, y2))
             bw, bh = x2 - x1, y2 - y1
-            if min(bw, bh) < self.min_size:
+            # 긴 변을 기준으로 거른다. 짧은 변으로 거르면 옆에서 본 비행기처럼 가늘게 보이는 물체가 라벨에서 빠져
+            # '보이는데 정답이 없는' 사진이 되고, 모델이 그런 물체를 배경으로 배운다.
+            # 짧은 변이 2픽셀도 안 되는 것은 화면 가장자리에 걸린 조각이라 뺀다
+            if max(bw, bh) < self.min_size or min(bw, bh) < 2:
                 continue
             cls = self.class_names.index(info["group"])
             lines.append(f"{cls} {(x1 + x2) / 2 / w:.6f} {(y1 + y2) / 2 / h:.6f} {bw / w:.6f} {bh / h:.6f}")

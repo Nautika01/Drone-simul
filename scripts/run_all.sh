@@ -22,8 +22,11 @@ if [ -z "${SHARE:-}" ]; then
   WIN_HOME="$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')"
   if [ -n "$WIN_HOME" ] && command -v wslpath >/dev/null; then
     SHARE="$(wslpath "$WIN_HOME")/Downloads/aircraft_report"
+  elif [ -d "/mnt/c/Users/$USER/Downloads" ]; then
+    SHARE="/mnt/c/Users/$USER/Downloads/aircraft_report"   # Windows 사용자 이름이 WSL 과 같은 경우
   else
     SHARE="$REPO_DIR/share"
+    echo "[주의] Windows 다운로드 폴더를 찾지 못해 $SHARE 에 저장합니다. SHARE=<경로> 로 직접 지정할 수 있습니다."
   fi
 fi
 OUT="$SHARE/results"
@@ -67,18 +70,35 @@ elif [ ! -f "$MODEL" ]; then
   echo "[건너뜀] 모델이 없습니다: $MODEL"
 else
   GUI_FLAG=()
-  # 창 없는 실행이 이 PC 에서 되는지 짧게 확인하고, 안 되면 창을 띄우는 방식으로 바꾼다
-  python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" --envs day --seeds 1 --targets 4 --approach 0 \
-      --duration 8 --no-drift --out "$REPO_DIR/runs/_probe" ${SKY_CONFIG:+--config "$SKY_CONFIG"} > "$OUT/sweep_probe.txt" 2>&1
-  if grep -q "완료:" "$OUT/sweep_probe.txt"; then
-    echo "창 없는 실행 확인됨"
-  else
-    echo "창 없는 실행이 되지 않아 Gazebo 창을 띄우는 방식으로 진행합니다"
-    GUI_FLAG=(--gui)
+  # 창 없는 실행과 창을 띄운 실행 중 어느 쪽이 되는지, 어느 쪽이 빠른지 짧게 재 본다.
+  # 창 없는 실행은 PC 에 따라 GPU 를 못 쓰고 훨씬 느려질 수 있다 (되긴 하지만 몇 배 오래 걸린다)
+  probe() {   # $1 = 기록 파일, 나머지 = sweep.py 에 더 줄 옵션.  시뮬 속도(배)를 출력한다. 실패하면 0
+    local file="$1"; shift
+    python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" --envs day --seeds 1 --targets 4 --approach 0 \
+        --duration 15 --no-drift --out "$REPO_DIR/runs/_probe" ${SKY_CONFIG:+--config "$SKY_CONFIG"} "$@" > "$file" 2>&1
+    local speed
+    speed="$(grep -o '시뮬 속도 [0-9.]*' "$file" | tail -1 | grep -o '[0-9.]*$')"
+    if grep -q "완료:" "$file"; then echo "${speed:-0.01}"; else echo 0; fi
+  }
+  HEADLESS_SPEED="$(probe "$OUT/sweep_probe_headless.txt")"
+  echo "창 없는 실행: 시뮬 속도 ${HEADLESS_SPEED}배 (0 = 실행 안 됨)"
+  if awk -v s="$HEADLESS_SPEED" 'BEGIN { exit !(s < 0.3) }'; then
+    GUI_SPEED="$(probe "$OUT/sweep_probe_gui.txt" --gui)"
+    echo "창을 띄운 실행: 시뮬 속도 ${GUI_SPEED}배"
+    if awk -v g="$GUI_SPEED" -v h="$HEADLESS_SPEED" 'BEGIN { exit !(g > h) }'; then
+      echo "창을 띄운 쪽이 빨라서 그 방식으로 진행합니다 (Gazebo 창이 떴다 사라지기를 반복합니다)"
+      GUI_FLAG=(--gui)
+    fi
   fi
-  python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" --envs "${ENVS:-day,overcast,dusk,night}" \
-    --seeds "${SEEDS:-1,2}" --targets "${TARGETS:-8}" --approach "${APPROACH:-3}" --duration "${DURATION:-90}" \
-    ${SKY_CONFIG:+--config "$SKY_CONFIG"} "${GUI_FLAG[@]}" 2>&1 | tee "$OUT/sweep.txt" || echo "[실패] 일괄 실험"
+  if [ "$HEADLESS_SPEED" = "0" ] && [ "${GUI_SPEED:-0}" = "0" ]; then
+    echo "[실패] 하늘 감시 월드를 실행하지 못해 일괄 실험을 건너뜁니다."
+    echo "       기록: $OUT/sweep_probe_headless.txt, $OUT/sweep_probe_gui.txt"
+    tail -5 "$OUT/sweep_probe_headless.txt"
+  else
+    python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" --envs "${ENVS:-day,overcast,dusk,night}" \
+      --seeds "${SEEDS:-1,2}" --targets "${TARGETS:-8}" --approach "${APPROACH:-3}" --duration "${DURATION:-90}" \
+      ${SKY_CONFIG:+--config "$SKY_CONFIG"} "${GUI_FLAG[@]}" 2>&1 | tee "$OUT/sweep.txt" || echo "[실패] 일괄 실험"
+  fi
   for d in $(ls -d runs/*/ 2>/dev/null | tail -12); do
     [ -f "$d/objects.json" ] && python3 src/range_report.py "$d" > "$d/range_report.txt" 2>/dev/null
   done

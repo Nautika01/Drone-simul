@@ -143,6 +143,11 @@ def open_truth(args):
         return None
     from gz_camera import GtBoxes, find_truth_topic
     topic = find_truth_topic()
+    for _ in range(10):   # 카메라보다 정답 센서가 조금 늦게 뜨는 경우가 있어 잠깐 기다려 본다
+        if topic is not None:
+            break
+        time.sleep(0.5)
+        topic = find_truth_topic()
     if topic is None:
         print("정답 센서 없음 -> 정답 비교는 생략합니다 (시뮬을 GT=0 으로 켰거나 예전 방식으로 실행한 경우)")
         return None
@@ -178,6 +183,8 @@ def main() -> None:
                     help="자동 비행(scripts/fly_route.py)을 함께 시작하고 비행이 끝나면 종료")
     ap.add_argument("--save-dataset", metavar="NAME", help="정답 박스를 학습 데이터로 저장 (datasets/NAME/)")
     ap.add_argument("--dataset-interval", type=float, default=0.5, help="학습 데이터 저장 간격(초)")
+    ap.add_argument("--dataset-min-box", type=int, default=6,
+                    help="학습 데이터에서 긴 변이 이보다 작은(픽셀) 정답 박스는 라벨에 넣지 않음")
     ap.add_argument("--baseline", default="auto",
                     help="환경 변화 감지에 쓸 기준 이름 또는 파일. auto=모델 이름으로 찾음, none=끔")
     ap.add_argument("--label", help="이 실행에 붙일 메모 (예: 기본모델, 학습후). 결과 요약에 기록됨")
@@ -222,7 +229,7 @@ def main() -> None:
     run_dir = Path(args.out) / datetime.now().strftime("%Y%m%d_%H%M%S")
     run_dir.mkdir(parents=True, exist_ok=True)
     sky_camera = None
-    if OBJECTS_CONFIG.is_file() and args.source is None:
+    if OBJECTS_CONFIG.is_file() and not args.source:
         sky_camera = json.loads(OBJECTS_CONFIG.read_text(encoding="utf-8")).get("camera")
     # 이번 실행에 쓴 물체 설정을 남긴다 (나중에 시뮬을 다른 배치로 다시 켜도 이 실행을 분석할 수 있게)
     if OBJECTS_CONFIG.is_file():
@@ -235,7 +242,7 @@ def main() -> None:
             raise SystemExit("--save-dataset 은 정답 센서가 필요합니다 (시뮬을 GT=0 없이 실행).")
         from dataset import DatasetWriter
         dataset = DatasetWriter(REPO / "datasets" / args.save_dataset, group_names(), run_dir.name,
-                                interval=args.dataset_interval)
+                                interval=args.dataset_interval, min_size=args.dataset_min_box)
 
     flight = None
     if args.fly:
@@ -257,6 +264,8 @@ def main() -> None:
     count = 0
     processed = 0  # 실제로 탐지를 돌린 프레임 순번 (추적 깜빡임을 셀 때 쓴다)
     first_t = None  # 첫 프레임의 시뮬 시각 (--duration 계산용)
+    last_frame_wall = time.time()  # 마지막으로 프레임을 받은 실제 시각
+    first_wall = first_sim = last_sim = None  # 시뮬 속도(실제 시간 대비)를 재기 위한 기록
 
     def env_report(windows: list[dict], drift_log) -> None:
         """환경 판정 구간을 기록하고, 주의·경고면 화면에 알린다."""
@@ -328,8 +337,15 @@ def main() -> None:
                 if frame is None:
                     if getattr(cam, "ended", False):
                         break
+                    if args.duration > 0 and time.time() - last_frame_wall > 120:
+                        print("2분 동안 새 프레임이 없어 종료합니다 (시뮬레이션이 멈췄거나 꺼졌습니다)")
+                        break
                     print("프레임 대기 중...")
                     continue
+                last_frame_wall = time.time()
+                if first_wall is None:
+                    first_wall, first_sim = last_frame_wall, sim_t
+                last_sim = sim_t
 
                 # agnostic_nms: 한 물체에 클래스만 다른 박스가 겹쳐 나오는 것을 하나로 합친다
                 result = model.track(frame, persist=True, tracker=args.tracker, conf=args.conf_low,
@@ -457,6 +473,8 @@ def main() -> None:
             "route": args.fly, "flight_failed": flight_failed, "input": cam.topic, "frames": count,
             "events": totals, "timeout": args.timeout, "truth_tolerance": args.truth_tolerance,
             "truth_frames": stats.frames if truth_src is not None else None,
+            "processed": processed, "sim_seconds": round(last_sim - first_sim, 2) if first_wall else None,
+            "wall_seconds": round(last_frame_wall - first_wall, 2) if first_wall else None,
             "baseline": monitor.profile["name"] if monitor is not None else None,
             "env_windows": dict(monitor.counts) if monitor is not None else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")

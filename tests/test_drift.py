@@ -92,7 +92,28 @@ class Basics(unittest.TestCase):
         self.assertEqual(s["weak_share"], 0.0)
         self.assertEqual(s["flicker"], 0.0)
         self.assertEqual(s["new_track_rate"], 0.0)   # 첫 구간에서 이미 본 번호들
-        self.assertGreater(ws[0]["signals"]["new_track_rate"], 0.0)
+        # 실행 직후 화면에 있던 물체에 번호가 붙는 것은 '추적 끊김'이 아니다
+        self.assertEqual(ws[0]["signals"]["new_track_rate"], 0.0)
+
+    def test_new_ids_after_startup_count_as_track_breaks(self):
+        def det(tid):
+            return [{"track_id": tid, "class": "car", "conf": 0.9, "box": [0, 0, 80, 80]}]
+        frames = [{"sim_time": i / 5, "n": i, "detections": det(1 if i < 20 else 2)} for i in range(50)]   # 4초에 번호가 바뀜
+        ws = windows_of(frames)
+        self.assertAlmostEqual(ws[0]["signals"]["new_track_rate"], 1 / 50)
+
+    def test_flicker_across_window_boundary_is_counted(self):
+        # 9.0초까지 보이다가 11.0초에 같은 번호로 다시 보임: 그 사이 9프레임은 놓친 것이다
+        def det():
+            return [{"track_id": 1, "class": "car", "conf": 0.9, "box": [0, 0, 80, 80]}]
+        frames = []
+        for i in range(150):
+            t = i / 5
+            frames.append({"sim_time": t, "n": i, "detections": det() if not 9.0 < t < 11.0 else []})
+        ws = windows_of(frames)
+        holes = round(ws[1]["signals"]["flicker"] * (ws[1]["detections"] + 9) / 1)   # 구멍 / (구멍 + 보인 횟수)
+        self.assertEqual(ws[0]["signals"]["flicker"], 0.0)       # 앞 구간에서는 아직 모른다
+        self.assertEqual(holes, 9)                                # 다시 보인 구간에 9프레임이 구멍으로 잡힌다
 
     def test_flicker_counts_holes(self):
         # 물체 하나가 두 프레임에 한 번만 잡힘 -> 절반이 구멍
@@ -122,7 +143,8 @@ class Basics(unittest.TestCase):
         b, _ = stream(2, seconds=20)
         ws = windows_of(a + b)
         self.assertEqual(len(ws), 4)
-        self.assertGreater(ws[2]["signals"]["new_track_rate"], 0.0)  # 재시작 뒤에는 번호를 다시 센다
+        self.assertEqual(ws[2]["signals"]["new_track_rate"], 0.0)   # 재시작 직후도 실행 직후와 같이 다룬다
+        self.assertAlmostEqual(ws[2]["t0"], 0.0)                     # 구간도 처음부터 다시 나눈다
 
 
 class Judgement(unittest.TestCase):
@@ -179,6 +201,38 @@ class Judgement(unittest.TestCase):
 
     def test_judge_keeps_unknown(self):
         self.assertEqual(judge({"signals": None, "conf_hist": [0] * 15}, self.profile), [])
+
+    def test_collapse_in_detections_is_flagged_not_ignored(self):
+        """모델이 거의 아무것도 못 잡게 되면 다른 신호를 계산할 탐지가 없다. 그때도 '판단 보류'로 넘기면 안 된다."""
+        self.assertIsNotNone(self.profile["rate"])
+        self.assertGreater(self.profile["rate"]["median"], 15)          # 물체 4개 x 초당 5프레임 x 97%
+        good, _ = stream(1, seconds=30, **GOOD)
+        blind, _ = stream(2, seconds=40, p_detect=0.02, conf=(0.85, 0.05), start=30.0)   # 갑자기 거의 못 잡음
+        lv, ws = levels(good + blind, self.profile)
+        self.assertEqual(lv[:3], ["normal"] * 3)
+        self.assertEqual(lv[3], "caution")                              # 첫 구간은 주의
+        self.assertTrue(all(level == "warning" for level in lv[4:7]))   # 이어지면 경고
+        self.assertEqual(ws[4]["abnormal"][0]["signal"], "det_drop")
+        self.assertIn("탐지 수 급감", __import__("drift").describe(ws[4]["abnormal"][0]))
+
+    def test_quiet_periods_in_baseline_keep_det_drop_silent(self):
+        """기준 실행에도 물체가 안 보이는 한산한 때가 있었다면, 탐지가 적다는 것만으로는 경고하지 않는다."""
+        busy, _ = stream(1, seconds=100, **GOOD)
+        empty = [{"sim_time": 100 + i / 5, "n": 500 + i, "detections": []} for i in range(250)]     # 50초 동안 아무것도 없음
+        more, _ = stream(3, seconds=100, start=150.0, **GOOD)
+        profile = build_profile(windows_of(busy + empty + more), "p", ["a"], 10.0, 0.60)
+        self.assertEqual(profile["rate"]["threshold"], 0.0)
+        quiet = [{"sim_time": i / 5, "n": i, "detections": []} for i in range(200)]
+        tail, _ = stream(4, seconds=20, start=40.0, **GOOD)
+        lv, _ = levels(quiet + tail, profile)
+        self.assertNotIn("warning", lv)
+        self.assertNotIn("caution", lv)
+
+    def test_old_profiles_without_rate_still_work(self):
+        profile = {k: v for k, v in self.profile.items() if k != "rate"}
+        blind, _ = stream(2, seconds=30, p_detect=0.02, conf=(0.85, 0.05))
+        lv, _ = levels(blind, profile)
+        self.assertEqual(set(lv), {"unknown"})
 
 
 class CommandLine(unittest.TestCase):

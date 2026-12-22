@@ -106,12 +106,17 @@ def collect_visuals(models_dir: str | Path, name: str, _base: Pose = IDENTITY, _
             if geometry is None:
                 continue
             pose, _ = _element_pose(visual)
+            geometry = copy.deepcopy(geometry)
+            for uri in geometry.iter("uri"):
+                # 모델 폴더 기준의 상대 경로는 월드 파일에 옮겨 적으면 못 찾으므로 모델 이름을 붙여 준다
+                if uri.text and "://" not in uri.text and not uri.text.startswith("/"):
+                    uri.text = f"model://{name}/{uri.text.strip()}"
             material = visual.find("material")
             if material is not None:
                 material = copy.deepcopy(material)
                 for script in material.findall("script"):   # 옛 Gazebo 재질 스크립트는 지금 버전에서 못 읽는다
                     material.remove(script)
-            out.append({"pose": compose(link_pose, pose), "geometry": copy.deepcopy(geometry), "material": material})
+            out.append({"pose": compose(link_pose, pose), "geometry": geometry, "material": material})
     return out
 
 

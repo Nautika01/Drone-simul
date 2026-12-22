@@ -64,6 +64,8 @@ def summarize(run: Path) -> dict:
     windows = meta.get("env_windows") or {}
     judged = sum(v for k, v in windows.items() if k != "unknown")
     out["env_flagged"] = (windows.get("warning", 0) + windows.get("caution", 0)) / judged if judged else None
+    if meta.get("wall_seconds") and meta.get("sim_seconds"):
+        out["sim_speed"] = round(meta["sim_seconds"] / meta["wall_seconds"], 3)   # 1 = 실제 시간과 같은 속도
     return out
 
 
@@ -99,10 +101,31 @@ def main() -> None:
     baseline = out_dir / f"sweep_{stamp}_baseline.json"
     print(f"조합 {len(combos)}개를 차례로 실행합니다: 환경 {envs} x 시드 {seeds}  (조합당 {args.duration:.0f}초)\n")
 
-    results, sim, baseline_tried = [], None, False
+    results, sim, reference_runs, logs = [], None, [], []
+    baseline_done = args.no_drift or len(envs) < 2
+
+    def make_baseline() -> None:
+        """첫 환경의 실행을 모두 모아(시드마다 표적 배치가 다르다) 환경 변화 감지의 기준을 만든다.
+
+        한 배치만으로 만들면 '배치가 달라서 생긴 차이'를 환경 변화로 잘못 볼 수 있다.
+        """
+        if not reference_runs:
+            print(f"  기준 환경({envs[0]})에서 성공한 실행이 없어 환경 변화 감지는 건너뜁니다")
+            return
+        made = subprocess.run([sys.executable, str(REPO / "src" / "drift.py"), "baseline", *reference_runs,
+                               "--name", str(baseline)], cwd=REPO, capture_output=True, text=True)
+        if made.returncode == 0:
+            print(f"  기준 환경({envs[0]})의 실행 {len(reference_runs)}개로 환경 변화 감지의 기준을 만들었습니다")
+        else:
+            print("  환경 변화 감지 기준은 만들지 못했습니다. 실행이 짧거나(합쳐서 50초 미만) 탐지가 너무 적은 경우입니다. "
+                  "나머지 조합은 환경 경고 없이 진행합니다.")
+
     try:
         for index, (env, seed) in enumerate(combos, 1):
             label = f"{env}_s{seed}"
+            if env != envs[0] and not baseline_done:   # 기준 환경을 다 돌았으면 (일부가 실패했더라도) 기준을 만든다
+                baseline_done = True
+                make_baseline()
             print(f"[{index}/{len(combos)}] {label}: 시뮬 시작")
             stop_sim(sim)
             sim_env = {**os.environ, "ENV": env, "SEED": str(seed), "TARGETS": str(args.targets),
@@ -113,6 +136,7 @@ def main() -> None:
             if args.config:
                 sim_env["CONFIG"] = str(Path(args.config).resolve())
             log = (out_dir / f"sweep_{stamp}_{label}_sim.log").open("w")
+            logs.append(log)
             sim = subprocess.Popen(["bash", str(REPO / "scripts" / "run_sky.sh")], env=sim_env, cwd=REPO,
                                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
             time.sleep(args.warmup)
@@ -125,11 +149,19 @@ def main() -> None:
             cmd = [sys.executable, str(REPO / "src" / "detect.py"), "--model", args.model, "--no-show",
                    "--duration", str(args.duration), "--label", label, "--out", str(out_dir)]
             if not args.no_drift:
-                cmd += ["--baseline", str(baseline) if baseline.is_file() else "none"]
-            run = subprocess.run(cmd + args.detect_args, cwd=REPO, capture_output=True, text=True)
+                # 첫 환경(기준 환경)을 도는 동안에는 판정하지 않고, 그 뒤 환경부터 기준과 비교한다
+                cmd += ["--baseline", str(baseline) if env != envs[0] and baseline.is_file() else "none"]
+            limit = max(900.0, args.duration * 40)   # 시뮬이 아주 느린 PC 도 감안한 넉넉한 제한
+            try:
+                run = subprocess.run(cmd + args.detect_args, cwd=REPO, capture_output=True, text=True, timeout=limit)
+                output, failed = run.stdout + run.stderr, run.returncode != 0
+            except subprocess.TimeoutExpired as exc:
+                output = f"{limit:.0f}초 안에 끝나지 않아 중단했습니다 (시뮬이 멈췄을 수 있음)"
+                output = (exc.stdout.decode(errors="replace") if isinstance(exc.stdout, bytes) else (exc.stdout or "")) + "\n" + output
+                failed = True
             new = sorted(p for p in out_dir.iterdir() if p.is_dir() and p.name not in before)
-            if run.returncode != 0 or not new:
-                tail = (run.stdout + run.stderr).strip().splitlines()[-3:]
+            if failed or not new:
+                tail = output.strip().splitlines()[-3:]
                 print("  탐지 실패: " + " / ".join(tail))
                 results.append({"env": env, "seed": seed, "error": "탐지 실패"})
                 continue
@@ -139,22 +171,17 @@ def main() -> None:
             except SystemExit as exc:
                 row["error"] = str(exc).splitlines()[0]
             results.append(row)
-            print(f"  완료: 탐지율 {fmt(row.get('recall'))}, 오탐 {row.get('fp', '-')}건  -> {new[-1]}")
+            speed = f", 시뮬 속도 {row['sim_speed']:.2f}배" if row.get("sim_speed") else ""
+            print(f"  완료: 탐지율 {fmt(row.get('recall'))}, 오탐 {row.get('fp', '-')}건{speed}  -> {new[-1]}")
 
-            # 첫 조합을 기준 환경으로 삼아 환경 변화 감지의 기준을 만든다
-            if not args.no_drift and not baseline_tried and "error" not in row:
-                baseline_tried = True
-                made = subprocess.run([sys.executable, str(REPO / "src" / "drift.py"), "baseline", str(new[-1]),
-                                       "--name", str(baseline)], cwd=REPO, capture_output=True, text=True)
-                if made.returncode == 0:
-                    print(f"  이 실행을 환경 변화 감지의 기준으로 삼습니다 ({label})")
-                else:
-                    print("  환경 변화 감지 기준은 만들지 못했습니다. 실행이 짧거나(50초 미만) 탐지가 너무 적은 경우입니다. "
-                          "나머지 조합은 환경 경고 없이 진행합니다.")
+            if env == envs[0] and "error" not in row:
+                reference_runs.append(str(new[-1]))
     except KeyboardInterrupt:
         print("\n중단됨 - 지금까지의 결과를 정리합니다")
     finally:
         stop_sim(sim)
+        for log in logs:
+            log.close()
 
     kinds = [k for k in ("fixed_wing", "multirotor", "vtol") if any(f"recall_{k}" in r for r in results)]
     print("\n환경별 결과")
@@ -171,7 +198,7 @@ def main() -> None:
         line += f" {r.get('fp', '-'):>6} {fmt(r.get('env_flagged')):>9}"
         print(line)
     print("\n  한계      = 탐지율이 50% 이상인 가장 먼 거리")
-    print("  환경 경고 = 판정한 구간 중 주의·경고가 뜬 비율 (기준 환경인 첫 줄은 '-'). "
+    print("  환경 경고 = 판정한 구간 중 주의·경고가 뜬 비율 (기준으로 삼은 첫 환경은 '-'). "
           "탐지율이 떨어진 환경에서 이 값이 높으면 경고가 제 역할을 한 것이다")
 
     table = out_dir / f"sweep_{stamp}.csv"

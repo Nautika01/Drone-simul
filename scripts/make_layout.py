@@ -36,9 +36,13 @@ def generate(base: dict, route: dict, seed: int, vehicles: int | None = None, pe
     rng = random.Random(seed)
     cx, cy = route["look_at"]
     radii, outer = route_radii(route)
-    targets = [o for o in base["objects"] if o.get("group")]
-    scenery = [o for o in base["objects"] if not o.get("group") and "tree" in o["name"].lower()]
-    small = [o for o in base["objects"] if not o.get("group") and "tree" not in o["name"].lower()]
+    # 재료는 인터넷 모델(model)이 있는 물체만 쓴다. 이전에 만든 배치를 기준으로 줘도 건물(도형)은 새로 만든다
+    usable = [o for o in base["objects"] if o.get("model")]
+    targets = [o for o in usable if o.get("group")]
+    scenery = [o for o in usable if not o.get("group") and "tree" in o["name"].lower()]
+    small = [o for o in usable if not o.get("group") and "tree" not in o["name"].lower()]
+    if not targets:
+        raise SystemExit("기준 배치에 채점 대상(group 이 있는 물체)이 없습니다.")
     pools = {}
     for o in targets:
         pools.setdefault(o["group"], []).append(o["model"])

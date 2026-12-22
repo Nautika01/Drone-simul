@@ -255,6 +255,22 @@ class Tools(unittest.TestCase):
             self.assertEqual([round(float(v), 3) for v in label[1:]], [0.375, 0.375, 0.25, 0.25])
             self.assertIn("0: vehicle", (Path(tmp) / "data.yaml").read_text())
 
+    def test_dataset_writer_keeps_thin_objects(self):
+        """옆에서 본 비행기처럼 가늘게 보이는 물체도 라벨에 남아야 한다 (빠지면 '보이는데 정답 없는' 사진이 된다)."""
+        import numpy as np
+        from dataset import DatasetWriter
+        by_label, _ = load_objects(OBJECTS)
+        frame = np.zeros((960, 1280, 3), np.uint8)
+        gt = [{"label": 12, "box": [100, 100, 130, 105]},     # 30x5: 가늘지만 분명히 보인다 -> 남긴다
+              {"label": 12, "box": [300, 300, 304, 304]},     # 4x4: 너무 작다 -> 뺀다
+              {"label": 12, "box": [0, 500, 1.5, 560]}]       # 1.5x60: 화면 가장자리에 걸린 조각 -> 뺀다
+        with tempfile.TemporaryDirectory() as tmp:
+            writer = DatasetWriter(tmp, ["vehicle", "person"], "run1", interval=0.5)
+            writer.maybe_save(frame, 1.0, 1, gt, 0.0, by_label)
+            lines = (Path(tmp) / "labels" / "train" / "run1_000001.txt").read_text().splitlines()
+            self.assertEqual(len(lines), 1)
+            self.assertAlmostEqual(float(lines[0].split()[3]), 30 / 1280, places=5)
+
 
 if __name__ == "__main__":
     unittest.main()

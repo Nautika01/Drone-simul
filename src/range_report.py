@@ -21,7 +21,7 @@ from pathlib import Path
 
 import math
 
-from ranges import angles_from_pixel, bearing_elevation, distance, position
+from ranges import angles_from_pixel, bearing_elevation, distance, position, time_of_closest
 
 BUCKETS = [(0, 30), (30, 60), (60, 100), (100, 150), (150, 250), (250, 10 ** 6)]
 KIND_KO = {"fixed_wing": "고정익", "multirotor": "멀티콥터", "vtol": "VTOL"}
@@ -92,17 +92,25 @@ def limit_range(seq: list[tuple[float, float, bool]], step: float = 10.0, min_fr
 
 
 def approaches(seq: list[tuple[float, float, bool]], gap: float = 2.0, min_frames: int = 5,
-               min_closing: float = 5.0) -> list[dict]:
-    """다가오는 구간(거리가 계속 줄어드는 동안)마다 처음 탐지한 거리와 경보 시간을 구한다."""
+               min_closing: float = 5.0, motion: dict | None = None, camera: dict | None = None) -> list[dict]:
+    """다가오는 구간(거리가 계속 줄어드는 동안)마다 처음 탐지한 거리와 경보 시간을 구한다.
+
+    경보 시간 = 처음 탐지한 때부터 표적이 가장 가까워지는 때까지. motion 을 주면 가장 가까워지는 때를 움직임으로
+    계산한다 (머리 위로 지나가는 표적은 그 전에 화면 위로 벗어나므로, 화면에 보인 마지막 순간으로 재면 짧게 나온다).
+    """
     out, run = [], []
 
     def close(points):
         if len(points) < min_frames or points[0][1] - points[-1][1] < min_closing:
             return
         first = next(((t, rng) for t, rng, hit in points if hit), None)
-        out.append({"start_range": points[0][1], "closest_range": points[-1][1],
+        closest_t, closest_range = points[-1][0], points[-1][1]
+        if motion is not None and camera is not None:
+            closest_t = time_of_closest(motion, camera, points[0][0])
+            closest_range = distance(camera, position(motion, closest_t))
+        out.append({"start_range": points[0][1], "closest_range": closest_range,
                     "detected_range": first[1] if first else None,
-                    "warning_time": points[-1][0] - first[0] if first else None})
+                    "warning_time": max(0.0, closest_t - first[0]) if first else None})
 
     for point in seq:
         if run and (point[0] - run[-1][0] > gap or point[1] >= run[-1][1]):
@@ -138,7 +146,7 @@ def report(run: Path) -> dict:
         seq, obj = obs[name], objects[name]
         hits = sum(hit for _, _, hit in seq)
         limit = limit_range(seq)
-        passes = approaches(seq)
+        passes = approaches(seq, motion=obj["motion"], camera=camera)
         caught = [p for p in passes if p["detected_range"] is not None]
         first = statistics.median(p["detected_range"] for p in caught) if caught else None
         warn = statistics.median(p["warning_time"] for p in caught) if caught else None

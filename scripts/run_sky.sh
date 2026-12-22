@@ -35,7 +35,7 @@ if [ -n "${VIRTUAL_ENV:-}" ]; then
   unset VIRTUAL_ENV
 fi
 
-ARGS=(--models-dir "$MODELS_DIR" --env "${ENV:-day}" --scheme "${SCHEME:-3class}")
+ARGS=(--models-dir "$MODELS_DIR" --env "${ENV:-day}" --scheme "${SCHEME:-3class}" --seed "${SEED:-0}")
 if [ -n "${CONFIG:-}" ]; then
   ARGS+=(--config "$CONFIG")
 fi
@@ -43,7 +43,7 @@ if [ -n "${APPROACH:-}" ]; then
   ARGS+=(--approach "$APPROACH" --approach-window "${APPROACH_WINDOW:-90}" --approach-delay "${APPROACH_DELAY:-30}")
 fi
 if [ -n "${TARGETS:-}" ]; then
-  ARGS+=(--random "$TARGETS" --seed "${SEED:-0}")
+  ARGS+=(--random "$TARGETS")
 fi
 python3 "$REPO_DIR/scripts/make_sky_world.py" "${ARGS[@]}"
 

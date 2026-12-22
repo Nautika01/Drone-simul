@@ -10,3 +10,4 @@ models/
 baselines/
 worlds/
 config/layout_seed*.json
+share/

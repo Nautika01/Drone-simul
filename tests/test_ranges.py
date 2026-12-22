@@ -54,6 +54,21 @@ class Geometry(unittest.TestCase):
         self.assertAlmostEqual(y, 0, places=6)
         self.assertEqual(z, 40)
 
+    def test_time_of_closest_approach(self):
+        line = {"type": "line", "start": [300, 40], "heading_deg": 180, "altitude": 40, "speed": 15}
+        t = ranges.time_of_closest(line, CAMERA, after=0)
+        self.assertAlmostEqual(t, 20)                               # x 가 0 이 되는 때 (옆으로 40m 비켜 지나간다)
+        self.assertEqual(ranges.time_of_closest(line, CAMERA, after=25), 25)   # 이미 지나갔으면 지금이 가장 가깝다
+        for motion in (MOTION, {**MOTION, "clockwise": True, "start_deg": 70}, {**MOTION, "center": [60, -45]}):
+            lap = 2 * math.pi * motion["radius"] / motion["speed"]
+            for after in (0.0, 13.0, lap + 5):
+                t = ranges.time_of_closest(motion, CAMERA, after)
+                self.assertGreaterEqual(t, after - 1e-6)
+                self.assertLess(t, after + lap + 1e-6)
+                here = ranges.distance(CAMERA, ranges.position(motion, t))
+                for dt in (-0.5, 0.5):                              # 앞뒤 시각보다 가까워야 한다
+                    self.assertLessEqual(here, ranges.distance(CAMERA, ranges.position(motion, t + dt)) + 1e-9)
+
     def test_pixel_to_direction_is_the_inverse_of_projection(self):
         for camera in (CAMERA, {**CAMERA, "yaw_deg": 35, "pitch_up_deg": 5}):
             for point in ((80, 20, 30), (150, -40, 90), (40, 5, 6)):
@@ -123,6 +138,23 @@ class Report(unittest.TestCase):
         focal = 640 / math.tan(0.6)
         self.assertAlmostEqual(range_report.direction_errors(camera, objects, rows)[0],
                                math.degrees(math.atan(10 / focal)), places=4)
+
+    def test_warning_time_runs_until_true_closest_point_even_after_leaving_view(self):
+        """머리 위로 지나가는 표적은 화면 위로 벗어난 뒤에도 계속 다가온다. 경보 시간은 실제로 가장 가까워질 때까지다."""
+        line = {"type": "line", "start": [600, 0], "heading_deg": 180, "altitude": 40, "speed": 20}   # 30초에 머리 위
+        seq = []
+        for k in range(200):
+            t = k * 0.1
+            p = ranges.position(line, t)
+            if ranges.project(CAMERA, p) is None or not 0 <= ranges.project(CAMERA, p)[1] <= CAMERA["height"]:
+                continue                                           # 화면 밖이면 기록에 없다
+            seq.append((t, ranges.distance(CAMERA, p), t >= 10.0))  # 10초부터 탐지
+        self.assertLess(seq[-1][0], 29)                             # 머리 위에 오기 전에 화면을 벗어난다
+        naive = range_report.approaches(seq)[0]
+        exact = range_report.approaches(seq, motion=line, camera=CAMERA)[0]
+        self.assertAlmostEqual(exact["warning_time"], 20.0, delta=0.05)   # 10초에 탐지, 30초에 가장 가까움
+        self.assertLess(naive["warning_time"], exact["warning_time"])
+        self.assertAlmostEqual(exact["closest_range"], 38.5, delta=0.1)   # 고도 40m - 카메라 높이 1.5m
 
     def test_never_detected(self):
         with tempfile.TemporaryDirectory() as d:

@@ -14,12 +14,16 @@
   new_track_rate  같은 물체에 추적 번호가 새로 붙는 정도 (추적이 끊긴다는 뜻)
   class_flip      한 물체의 종류가 프레임마다 바뀌는 비율
   small_share     화면에 작게(32픽셀 미만) 보이는 물체의 비율
+  det_drop        탐지 수가 평소의 가장 한산한 때보다도 크게 줄었는가 (초당 탐지 수)
+
+det_drop 만은 '줄어드는 쪽'을 본다. 모델이 거의 아무것도 못 잡는 상황에서는 다른 신호를 계산할 탐지 자체가 없어서,
+이 신호가 없으면 가장 심한 실패를 '판단 보류'로 넘기게 된다. 다만 화면에 물체가 정말 없어서 줄어든 것과는 구분하지 못한다.
 
 판정:
   normal  : 기준을 넘은 신호 없음
   caution : 신호 1개가 기준을 넘음 (주의)
   warning : 신호 2개 이상이 넘었거나, 두 구간 연속으로 넘음 (경고)
-  unknown : 탐지가 너무 적어 판단하지 않음
+  unknown : 탐지가 너무 적어 판단하지 않음 (기준에서도 그만큼 한산한 때가 있었던 경우)
 
 한계: 한 번도 탐지되지 않은 물체는 아무 신호도 남기지 않으므로 이 방법으로는 알 수 없다.
      '잡혔다 놓쳤다 하는' 식의 성능 저하만 드러난다.
@@ -45,6 +49,7 @@ BASELINE_DIR = REPO / "baselines"
 
 CONF_LO, CONF_STEP, CONF_BINS = 0.25, 0.05, 15
 SMALL_PX = 32
+STARTUP_GRACE = 2.0   # 실행 직후 이 시간(초) 동안 처음 보인 추적 번호는 '끊김'으로 세지 않는다
 
 # 이름: (화면에 보일 설명, 기준에 더할 여유, 표시 형식)
 SIGNALS = {
@@ -55,6 +60,8 @@ SIGNALS = {
     "class_flip": ("종류가 바뀌는 물체 비율", 0.10, "pct"),
     "small_share": ("작게 보이는 물체 비율", 0.15, "pct"),
 }
+DROP_FACTOR = 0.5     # 초당 탐지 수가 '기준에서 가장 한산했던 수준(하위 5%)'의 이 비율 아래면 급감으로 본다
+MIN_RATE_SPAN = 3.0   # 이보다 짧은 구간은 초당 탐지 수를 따지지 않는다 (마지막 자투리 구간)
 LEVEL_KO = {"normal": "정상", "caution": "주의", "warning": "경고", "unknown": "판단 보류"}
 
 
@@ -108,6 +115,8 @@ class Windower:
     def __init__(self, window: float = 10.0, conf_high: float = 0.60, min_detections: int = 15):
         self.window, self.conf_high, self.min_detections = window, conf_high, min_detections
         self._seen: set[int] = set()      # 이번 실행에서 한 번이라도 본 추적 번호
+        self._last_mark: dict[int, tuple] = {}   # 추적 번호별 마지막으로 보인 (시각, 프레임 순번). 구간을 넘어 이어진다
+        self._run_start: float | None = None
         self._gaps: list[float] = []      # 프레임 간격 추정용
         self._last_t: float | None = None
         self._start: float | None = None
@@ -127,8 +136,11 @@ class Windower:
         if self._last_t is not None and sim_t < self._last_t - 1.0:  # 시뮬 재시작
             closed.extend(self.flush())
             self._seen.clear()
+            self._last_mark.clear()
             self._gaps.clear()
-            self._start = None
+            self._start = self._run_start = None
+        if self._run_start is None:
+            self._run_start = sim_t
         if self._start is None:
             self._start = sim_t
         while sim_t >= self._start + self.window:
@@ -156,9 +168,15 @@ class Windower:
                 continue
             if tid not in self._seen:
                 self._seen.add(tid)
-                self._births += 1
-            tr = self._tracks.setdefault(tid, {"marks": [], "classes": Counter()})
+                # 실행 직후에는 화면에 있던 물체 전부에 번호가 새로 붙는다. 그건 추적이 끊긴 것이 아니므로 세지 않는다
+                if sim_t - self._run_start >= STARTUP_GRACE:
+                    self._births += 1
+            if tid not in self._tracks:
+                # 앞 구간에서 마지막으로 보인 때를 기억해 둔다 (구간 경계를 걸친 깜빡임도 세기 위해)
+                self._tracks[tid] = {"marks": [], "classes": Counter(), "before": self._last_mark.get(tid)}
+            tr = self._tracks[tid]
             tr["marks"].append((sim_t, n))
+            self._last_mark[tid] = (sim_t, n)
             tr["classes"][d["class"]] += 1
         return closed
 
@@ -179,7 +197,8 @@ class Windower:
         for tr in self._tracks.values():
             marks = tr["marks"]
             shown += len(marks)
-            for (t_a, n_a), (t_b, n_b) in zip(marks, marks[1:]):
+            chain = ([tr["before"]] if tr.get("before") else []) + marks
+            for (t_a, n_a), (t_b, n_b) in zip(chain, chain[1:]):
                 if n_a is not None and n_b is not None:
                     holes += max(0, n_b - n_a - 1)
                 elif period:
@@ -187,9 +206,11 @@ class Windower:
             if len(marks) >= 3:
                 eligible += 1
                 flips += len(tr["classes"]) > 1
-        rec = {"t0": round(self._start, 3),
-               "t1": round(end if end is not None else self._start + self.window, 3),
+        t1 = end if end is not None else self._start + self.window
+        span = t1 - self._start
+        rec = {"t0": round(self._start, 3), "t1": round(t1, 3),
                "frames": self._frames, "detections": self._det, "tracks": len(self._tracks),
+               "rate": round(self._det / span, 4) if span >= MIN_RATE_SPAN else None,   # 초당 탐지 수
                "conf_hist": list(self._hist)}
         if self._det >= self.min_detections:
             rec["signals"] = {
@@ -222,19 +243,27 @@ def build_profile(windows: list[dict], name: str, runs: list[str], window: float
         p95 = quantile(values, 0.95)
         signals[key] = {"median": round(quantile(values, 0.5), 4), "p95": round(p95, 4),
                         "max": round(max(values), 4), "threshold": round(p95 + margin, 4)}
+    rates = [w["rate"] for w in windows if w.get("rate") is not None]   # 탐지가 적었던 구간도 모두 포함
+    rate = None
+    if len(rates) >= 5:
+        low = quantile(rates, 0.05)
+        rate = {"median": round(quantile(rates, 0.5), 4), "p05": round(low, 4), "threshold": round(low * DROP_FACTOR, 4)}
     return {"name": name, "created": datetime.now().isoformat(timespec="seconds"), "runs": runs,
             "window": window, "conf_high": conf_high, "windows": len(usable),
-            "conf_hist": _normalize(pooled), "signals": signals, "recall": recall}
+            "conf_hist": _normalize(pooled), "signals": signals, "rate": rate, "recall": recall}
 
 
 def judge(window: dict, profile: dict) -> list[dict]:
     """한 구간에서 기준을 넘은 신호 목록."""
+    out = []
+    ref = profile.get("rate")
+    if ref and window.get("rate") is not None and window["rate"] < ref["threshold"]:
+        out.append({"signal": "det_drop", "value": window["rate"], "usual": ref["median"], "threshold": ref["threshold"]})
     if window["signals"] is None:
-        return []
+        return out
     values = dict(window["signals"])
     values["conf_shift"] = js_divergence(window["conf_hist"], profile["conf_hist"])
     window["signals"] = {k: round(v, 4) for k, v in values.items()}
-    out = []
     for key, ref in profile["signals"].items():
         if key in values and values[key] > ref["threshold"]:
             out.append({"signal": key, "value": round(values[key], 4),
@@ -243,6 +272,9 @@ def judge(window: dict, profile: dict) -> list[dict]:
 
 
 def describe(item: dict) -> str:
+    if item["signal"] == "det_drop":
+        return (f"탐지 수 급감: 초당 {item['value']:.1f}개 (평소 {item['usual']:.1f}개, 기준 {item['threshold']:.1f}개 미만)"
+                " - 물체가 없거나, 있는데 못 잡고 있음")
     label, _, fmt = SIGNALS[item["signal"]]
     if fmt == "pct":
         return f"{label} {item['value']:.0%} (평소 {item['usual']:.0%}, 기준 {item['threshold']:.0%})"
@@ -262,7 +294,7 @@ class Monitor:
     def _judge(self, windows: list[dict]) -> list[dict]:
         for w in windows:
             abnormal = judge(w, self.profile)
-            if w["signals"] is None:
+            if w["signals"] is None and not abnormal:
                 level, self._prev_abnormal = "unknown", 0
             else:
                 k = len(abnormal)
@@ -357,6 +389,9 @@ def cmd_baseline(args) -> None:
         label, _, fmt = SIGNALS[key]
         f = (lambda v: f"{v:.0%}") if fmt == "pct" else (lambda v: f"{v:.2f}")
         print(f"  {label:<14} 평소 {f(ref['median']):>5}  최대 {f(ref['max']):>5}  -> 기준 {f(ref['threshold']):>5}")
+    if profile.get("rate"):
+        r = profile["rate"]
+        print(f"  {'초당 탐지 수':<14} 평소 {r['median']:>5.1f}  최소 {r['p05']:>5.1f}  -> 기준 {r['threshold']:>5.1f} 미만이면 급감")
     if path.parent == BASELINE_DIR:
         print(f"\n이제 '{path.stem}' 모델로 탐지를 돌리면 이 기준이 자동으로 쓰입니다.")
     else:
