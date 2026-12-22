@@ -3,6 +3,10 @@
 추적기가 붙여준 track_id 를 기준으로 같은 물체의 탐지를 모았다가,
 그 물체가 일정 시간 안 보이면 이벤트를 닫으면서 상태를 정한다.
 
+이벤트는 물체가 사라진 뒤에야 닫히므로, 그것만으로는 알림이 늦다. 그래서 물체가 min_frames 번
+연속 추적되는 순간 '알림(alert)'을 먼저 낸다. 알림은 "지금 이런 것이 보인다"는 빠른 통지이고,
+이벤트는 관측이 끝난 뒤의 최종 정리다.
+
   confirmed : 충분히 오래, 높은 신뢰도로, 한 가지 클래스로 관측됨
   review    : 담당자 확인 필요 (reasons 에 이유가 들어간다)
   noise     : 몇 프레임 스치고 사라진 약한 탐지 (기록은 하되 전달 대상 아님)
@@ -28,7 +32,7 @@ class Rules:
     min_frames: int = 5            # 이보다 적게 보이면 short_track
     strong_ratio: float = 0.30     # 강한 탐지 프레임 비율이 이보다 낮으면 unstable_confidence
     conflict_share: float = 0.25   # 2순위 클래스 비율이 이 이상이면 class_conflict
-    timeout: float = 3.0           # 이 시간(시뮬 초) 동안 안 보이면 이벤트 종료
+    timeout: float = 6.0           # 이 시간(시뮬 초) 동안 안 보이면 이벤트 종료
 
 
 @dataclass
@@ -46,6 +50,8 @@ class _Track:
     votes: Counter = field(default_factory=Counter)
     truth: Counter = field(default_factory=Counter)  # 정답 비교 결과(있을 때만)
     fp_kinds: Counter = field(default_factory=Counter)
+    alert_id: int | None = None
+    alert_t: float | None = None
     payload: object = None  # 최고 신뢰도 순간에 호출자가 맡긴 데이터(예: 이미지)
 
 
@@ -54,6 +60,8 @@ class TrackAggregator:
         self.rules = rules or Rules()
         self._tracks: dict[int, _Track] = {}
         self._next_event_id = 1
+        self._next_alert_id = 1
+        self._alerts: list[dict] = []
         self._last_t: float | None = None
 
     @property
@@ -97,10 +105,30 @@ class TrackAggregator:
                 tr.best_box = list(det["box"])
                 if payload_fn is not None:
                     tr.payload = payload_fn(det)
+            if tr.frames == self.rules.min_frames and tr.alert_id is None:
+                self._alerts.append(self._alert(tr, frame, sim_t, det, payload_fn))
 
         for tid in [t for t, tr in self._tracks.items() if sim_t - tr.last_t > self.rules.timeout]:
             closed.append(self._close(self._tracks.pop(tid)))
         return closed
+
+    def take_alerts(self) -> list[dict]:
+        """마지막으로 가져간 뒤 새로 생긴 알림 목록."""
+        alerts, self._alerts = self._alerts, []
+        return alerts
+
+    def _alert(self, tr: _Track, frame: int, sim_t: float, det: dict, payload_fn) -> dict:
+        r = self.rules
+        strong = tr.max_conf >= r.conf_high and tr.strong_frames / tr.frames >= r.strong_ratio
+        tr.alert_id, tr.alert_t = self._next_alert_id, sim_t
+        self._next_alert_id += 1
+        return {"alert_id": tr.alert_id, "track_id": tr.track_id,
+                "class": tr.votes.most_common(1)[0][0],
+                "level": "confirmed" if strong else "review",
+                "sim_time": round(sim_t, 3), "frame": frame,
+                "seconds_since_first_seen": round(sim_t - tr.first_t, 3),
+                "max_conf": round(tr.max_conf, 3), "box": list(det["box"]),
+                "_payload": payload_fn(det) if payload_fn is not None else None}
 
     def flush(self) -> list[dict]:
         """진행 중인 물체를 모두 닫는다 (종료 시 호출)."""
@@ -146,6 +174,8 @@ class TrackAggregator:
             "mean_conf": round(tr.conf_sum / tr.frames, 3),
             "best_frame": tr.best_frame,
             "best_box": tr.best_box,
+            "alert_id": tr.alert_id,
+            "alert_sim_time": round(tr.alert_t, 3) if tr.alert_t is not None else None,
             "_payload": tr.payload,
         }
         if tr.truth:
@@ -158,3 +188,35 @@ class TrackAggregator:
                 event["truth"]["kind"] = tr.fp_kinds.most_common(1)[0][0]
         self._next_event_id += 1
         return event
+
+
+def suppress_contained(detections: list[dict], group_of, threshold: float = 0.9) -> list[dict]:
+    """다른 탐지 박스 안에 거의 다 들어가는 같은 종류의 약한 탐지를 버린다.
+
+    한 사람에게 전신 박스와 상반신 박스가 함께 잡히는 식의 중복을 줄이기 위한 것이다.
+    작은 쪽 박스의 threshold 이상이 큰 쪽에 포함되고, 작은 쪽 신뢰도가 더 낮을 때만 버린다.
+    실제로 물체가 겹쳐 있는 경우(예: 사람 뒤의 사람)를 지울 수 있으니 threshold 는 높게 둔다. 0 이면 끈다.
+    group_of(class 이름) 은 같은 종류인지 판단할 그룹을 돌려준다.
+    """
+    if threshold <= 0 or len(detections) < 2:
+        return detections
+
+    def area(b):
+        return max(0, b[2] - b[0]) * max(0, b[3] - b[1])
+
+    drop = set()
+    for i, small in enumerate(detections):
+        a_small = area(small["box"])
+        if a_small == 0:
+            continue
+        for j, big in enumerate(detections):
+            if i == j or j in drop or group_of(small["class"]) != group_of(big["class"]):
+                continue
+            if area(big["box"]) <= a_small or small["conf"] > big["conf"]:
+                continue
+            sb, bb = small["box"], big["box"]
+            inter = max(0, min(sb[2], bb[2]) - max(sb[0], bb[0])) * max(0, min(sb[3], bb[3]) - max(sb[1], bb[1]))
+            if inter / a_small >= threshold:
+                drop.add(i)
+                break
+    return [d for k, d in enumerate(detections) if k not in drop]

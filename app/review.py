@@ -133,8 +133,8 @@ c2.metric("검토 완료", len(needs_review) - len(pending))
 c3.metric("확정 이벤트", len(confirmed))
 c4.metric("노이즈(전달 안 함)", sum(e["status"] == "noise" for e in events))
 
-tab_queue, tab_done, tab_missed, tab_false, tab_confirmed, tab_summary = st.tabs(
-    ["검토 대기", "검토 완료", "미탐 장면", "오탐 장면", "확정 이벤트", "요약"])
+tab_queue, tab_done, tab_alerts, tab_missed, tab_false, tab_confirmed, tab_summary = st.tabs(
+    ["검토 대기", "검토 완료", "알림 기록", "미탐 장면", "오탐 장면", "확정 이벤트", "요약"])
 
 with tab_queue:
     if not pending:
@@ -185,6 +185,20 @@ with tab_done:
         st.dataframe(rows, width="stretch", hide_index=True)
         if show_truth and comparable:
             st.caption(f"담당자 판정이 정답과 일치: {agree}/{comparable}건")
+
+with tab_alerts:
+    st.caption("물체를 처음 포착한 순간에 나간 빠른 알림. 이벤트는 물체가 사라진 뒤에 정리되지만 알림은 바로 나간다.")
+    alerts = read_jsonl(run / "alerts.jsonl")
+    if not alerts:
+        st.info("알림 기록이 없습니다.")
+    else:
+        latency = sum(a["seconds_since_first_seen"] for a in alerts) / len(alerts)
+        st.markdown(f"알림 {len(alerts)}건 · 처음 보인 뒤 알림까지 평균 {latency:.1f}초")
+        st.dataframe([{"알림": a["alert_id"], "종류": a["class"],
+                       "수준": "확정 수준" if a["level"] == "confirmed" else "검토 필요",
+                       "신뢰도": a["max_conf"], "시뮬 시각(초)": a["sim_time"],
+                       "포착까지(초)": a["seconds_since_first_seen"], "기록 시각": a.get("wall_time", "")}
+                      for a in alerts], width="stretch", hide_index=True)
 
 with tab_missed:
     st.caption("화면에 보였는데 모델이 탐지하지 못한 물체. 빨간 박스가 놓친 위치다. 정답 센서가 있는 시뮬레이션에서만 알 수 있다.")

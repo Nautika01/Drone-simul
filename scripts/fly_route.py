@@ -55,7 +55,7 @@ def build_waypoints(route: dict) -> list[dict]:
     for p in points:
         de, dn = cx - p["east"], cy - p["north"]
         # 바라볼 지점 바로 위에 있으면 동쪽을 본다. yaw 는 북쪽 기준 시계 방향 각도
-        p["yaw"] = math.degrees(math.atan2(de, dn)) % 360 if math.hypot(de, dn) > 0.5 else 90.0
+        p["yaw"] = round(math.degrees(math.atan2(de, dn)), 6) % 360 if math.hypot(de, dn) > 0.5 else 90.0
     return points
 
 

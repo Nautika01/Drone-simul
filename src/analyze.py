@@ -45,6 +45,28 @@ def table(rows: list[dict], thresholds: list[float]) -> list[dict]:
     return out
 
 
+SIZE_BUCKETS = [("작음 (32픽셀 미만)", 0, 32), ("중간 (32~96픽셀)", 32, 96), ("큼 (96픽셀 이상)", 96, 10 ** 9)]
+
+
+def by_size(rows: list[dict]) -> list[dict]:
+    """화면에 보이는 크기별 탐지율. 크기는 정답 박스의 sqrt(너비*높이)."""
+    seen, hit = Counter(), Counter()
+
+    def bucket(box) -> str:
+        size = (max(0, box[2] - box[0]) * max(0, box[3] - box[1])) ** 0.5
+        return next(name for name, lo, hi in SIZE_BUCKETS if lo <= size < hi)
+
+    for r in rows:
+        for e in r["tp"]:
+            if "gt_box" in e:
+                b = bucket(e["gt_box"])
+                seen[b] += 1
+                hit[b] += 1
+        for e in r["fn"]:
+            seen[bucket(e["box"])] += 1
+    return [{"size": name, "seen": seen[name], "detected": hit[name]} for name, _, _ in SIZE_BUCKETS]
+
+
 def summarize(run_dir: Path) -> dict:
     """실행 하나를 비교표 한 줄로 요약한다."""
     rows = load(run_dir)
@@ -61,7 +83,7 @@ def summarize(run_dir: Path) -> dict:
     best = max(table(rows, thresholds), key=lambda r: r["f1"])
     tp_all, fn_all = sum(detected.values()), sum(visible.values()) - sum(detected.values())
     return {"run": run_dir.name, "label": meta.get("label") or Path(str(meta.get("model", "?"))).name,
-            "frames": len(rows), "visible": visible, "detected": detected,
+            "frames": len(rows), "visible": visible, "detected": detected, "sizes": by_size(rows),
             "recall": tp_all / (tp_all + fn_all) if tp_all + fn_all else 0.0,
             "fp": sum(len(r["fp"]) for r in rows), "best": best}
 
@@ -81,9 +103,16 @@ def detail(run_dir: Path) -> None:
     for name in sorted(visible):
         print(f"  {name:<16} {detected[name]:>5} / {visible[name]:<5} = {detected[name] / visible[name]:>4.0%}")
 
+    print("\n화면에 보이는 크기별 탐지율 (멀거나 높을수록 작게 보인다)")
+    for b in by_size(rows):
+        rate = f"{b['detected'] / b['seen']:>4.0%}" if b["seen"] else "   -"
+        print(f"  {b['size']:<18} {b['detected']:>5} / {b['seen']:<5} = {rate}")
+
     kinds = Counter(e["kind"] for r in rows for e in r["fp"])
     print(f"\n오탐 {sum(kinds.values())}건: 중복 {kinds['duplicate']}, "
           f"종류 틀림 {kinds['wrong_class']}, 배경 {kinds['background']}")
+    print("\n[읽을 때 주의] 숫자는 프레임 단위 합계다. 이어진 프레임은 서로 거의 같아서 독립된 표본이 아니므로,"
+          "\n  프레임 수가 많다고 그만큼 확실한 결과는 아니다. 같은 경로로 여러 번 돌려 흔들림을 함께 본다.")
 
     thresholds = [round(0.25 + 0.05 * i, 2) for i in range(14)]
     result = table(rows, thresholds)
@@ -108,6 +137,9 @@ def compare(run_dirs: list[Path]) -> None:
             vis, det = it["visible"][n], it["detected"][n]
             rate = f"{det / vis:>4.0%}  ({det}/{vis})" if vis else "   -  (화면에 안 보임)"
             print(f"    {n:<16} 탐지율 {rate}")
+        sizes = ", ".join(f"{z['size'].split(' ')[0]} {z['detected'] / z['seen']:.0%}" for z in it["sizes"] if z["seen"])
+        if sizes:
+            print(f"    크기별 탐지율: {sizes}")
         b = it["best"]
         print(f"    전체 재현율 {it['recall']:.0%}, 오탐 {it['fp']}건, "
               f"F1 최고 {b['f1']:.2f} (기준 {b['threshold']:.2f}: 정밀도 {b['precision']:.0%}, 재현율 {b['recall']:.0%})\n")

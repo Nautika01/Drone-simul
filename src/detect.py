@@ -6,12 +6,14 @@
   - confirmed : 확정 (초록)
   - review    : 담당자 검토 필요 (주황) - 이유는 events.jsonl 의 reasons 참고
   - noise     : 잠깐 스친 약한 탐지 (전달 대상 아님)
+이벤트는 물체가 사라진 뒤에 닫히므로, 그 전에 물체가 몇 프레임 연속 추적되는 즉시 '알림'을 먼저 낸다.
 
 시뮬레이션에 정답 센서가 켜져 있으면(기본) 탐지 결과를 정답과 비교해 채점도 한다.
   - 정탐: 정답 물체를 맞게 탐지 / 미탐: 보이는데 못 잡음 / 오탐: 정답에 없는 것을 탐지
 
 출력 (runs/<시작시각>/):
   - events.jsonl : 물체 한 개당 한 줄 (담당자에게 넘길 단위)
+  - alerts.jsonl, alerts/ : 물체를 처음 포착한 순간의 빠른 알림과 그 장면
   - frames.jsonl : 프레임별 원본 탐지 기록 (분석용)
   - truth.jsonl  : 프레임별 채점 결과 (정답 센서가 있을 때)
   - review/, confirmed/ : 각 이벤트에서 신뢰도가 가장 높았던 순간의 이미지
@@ -39,7 +41,7 @@ from pathlib import Path
 
 import cv2
 
-from events import Rules, TrackAggregator
+from events import Rules, TrackAggregator, suppress_contained
 from gz_camera import run_and_exit
 from truth import TruthStats, group_names, load_objects, match_frame
 
@@ -153,11 +155,15 @@ def main() -> None:
     ap.add_argument("--conf-low", type=float, default=0.25, help="이 값 미만 탐지는 버림")
     ap.add_argument("--conf-high", type=float, default=0.60, help="확정 기준 신뢰도")
     ap.add_argument("--min-frames", type=int, default=5, help="이보다 적게 보인 물체는 short_track")
-    ap.add_argument("--timeout", type=float, default=3.0, help="이 시간(초) 안 보이면 이벤트 종료")
+    ap.add_argument("--timeout", type=float, default=6.0, help="이 시간(초) 안 보이면 이벤트 종료")
+    ap.add_argument("--merge-contained", type=float, default=0.9,
+                    help="다른 박스에 이 비율 이상 포함된 같은 종류의 약한 탐지를 버림 (0=끔)")
     ap.add_argument("--max-fps", type=float, default=5.0, help="초당 처리 프레임 상한 (0=제한 없음)")
     ap.add_argument("--no-truth", action="store_true", help="정답 비교를 하지 않음")
     ap.add_argument("--truth-file", help="정답 센서 대신 파일에서 정답을 읽음 (시험용)")
     ap.add_argument("--iou", type=float, default=0.3, help="탐지와 정답을 같은 물체로 볼 최소 겹침 비율")
+    ap.add_argument("--truth-tolerance", type=float, default=0.02,
+                    help="영상과 정답의 시각 차이 허용치(초). 넘는 프레임은 채점하지 않음")
     ap.add_argument("--sample-interval", type=float, default=5.0, help="미탐·오탐 이미지 저장 간격(초)")
     ap.add_argument("--fly", nargs="?", const="config/route.json", metavar="ROUTE",
                     help="자동 비행(scripts/fly_route.py)을 함께 시작하고 비행이 끝나면 종료")
@@ -210,6 +216,7 @@ def main() -> None:
         route = Path(args.fly) if Path(args.fly).is_absolute() else REPO / args.fly
         flight = subprocess.Popen([sys.executable, str(REPO / "scripts" / "fly_route.py"), "--route", str(route)])
     flight_done_at = None
+    flight_failed = False
     events_path = run_dir / "events.jsonl"
     print(f"입력: {cam.topic}\n모델: {args.model} / 추적기: {args.tracker}")
     print(f"정답: {truth_src.topic if truth_src else '사용 안 함'}\n기록: {run_dir}/")
@@ -237,7 +244,27 @@ def main() -> None:
             print(f"[이벤트 #{ev['event_id']}] {ev['class']} {STATUS_KO[ev['status']]}{why} | "
                   f"{ev['duration']:.1f}초 관측, {ev['frames']}프레임, 최고 {ev['max_conf']:.2f}{answer}")
 
+    def notify(alert: dict, alerts_log) -> None:
+        """물체를 처음 포착한 순간의 빠른 알림."""
+        image = alert.pop("_payload", None)
+        if image is not None:
+            x1, y1, x2, y2 = alert["box"]
+            color = GREEN if alert["level"] == "confirmed" else ORANGE
+            cv2.rectangle(image, (x1, y1), (x2, y2), color, 3)
+            out_dir = run_dir / "alerts"
+            out_dir.mkdir(parents=True, exist_ok=True)
+            path = out_dir / f"alert_{alert['alert_id']:04d}_{alert['class']}.jpg"
+            cv2.imwrite(str(path), image)
+            alert["image"] = str(path)
+        alert["wall_time"] = datetime.now().isoformat(timespec="milliseconds")
+        alerts_log.write(json.dumps(alert, ensure_ascii=False) + "\n")
+        alerts_log.flush()
+        level = "확정 수준" if alert["level"] == "confirmed" else "검토 필요"
+        print(f"[알림 #{alert['alert_id']}] {alert['class']} 포착 · 신뢰도 {alert['max_conf']:.2f} · {level} "
+              f"(처음 보인 뒤 {alert['seconds_since_first_seen']:.1f}초)")
+
     with events_path.open("a", encoding="utf-8") as events_log, \
+            (run_dir / "alerts.jsonl").open("a", encoding="utf-8") as alerts_log, \
             (run_dir / "frames.jsonl").open("a", encoding="utf-8") as frames_log, \
             (run_dir / "truth.jsonl").open("a", encoding="utf-8") as truth_log:
         try:
@@ -261,11 +288,14 @@ def main() -> None:
                         detections.append({"track_id": int(tid), "class": names[int(cls)],
                                            "conf": round(float(conf), 3),
                                            "box": [int(v) for v in xyxy]})
+                detections = suppress_contained(detections, lambda c: class_group.get(c, c), args.merge_contained)
 
                 # 정답 비교 (탐지를 끝낸 뒤에 조회해야 같은 시각의 정답이 도착해 있다)
                 scored = None
                 if truth_src is not None:
-                    gt, gt_dt = truth_src.nearest(sim_t)
+                    # 드론이 움직이거나 도는 중에는 0.03초 차이로도 박스가 어긋난다.
+                    # 시각이 거의 일치하는 프레임만 채점하고, 나머지는 탐지·이벤트에만 쓴다.
+                    gt, gt_dt = truth_src.nearest(sim_t, args.truth_tolerance)
                     if gt is None:
                         truth_missing += 1
                     else:
@@ -286,6 +316,8 @@ def main() -> None:
                                                    ensure_ascii=False) + "\n")
 
                 closed = agg.update(count, sim_t, detections, payload_fn=lambda det: frame.copy())
+                for alert in agg.take_alerts():
+                    notify(alert, alerts_log)
                 report(closed, events_log)
 
                 if detections:
@@ -323,6 +355,10 @@ def main() -> None:
                         break
 
                 if flight is not None and flight.poll() is not None:
+                    if flight.returncode != 0:
+                        print("자동 비행이 실패했습니다 (위의 [비행] 메시지 확인). 탐지를 종료합니다.")
+                        flight_failed = True
+                        break
                     if flight_done_at is None:
                         flight_done_at = time.time()
                     elif time.time() - flight_done_at > 3.0:
@@ -346,7 +382,8 @@ def main() -> None:
 
     print(f"\n종료. 확정 {totals['confirmed']}건, 검토 {totals['review']}건, 노이즈 {totals['noise']}건")
     meta = {"model": args.model, "label": args.label, "conf_low": args.conf_low, "conf_high": args.conf_high,
-            "route": args.fly, "input": cam.topic, "frames": count, "events": totals,
+            "route": args.fly, "flight_failed": flight_failed, "input": cam.topic, "frames": count,
+            "events": totals, "timeout": args.timeout, "truth_tolerance": args.truth_tolerance,
             "truth_frames": stats.frames if truth_src is not None else None}
     (run_dir / "meta.json").write_text(json.dumps(meta, ensure_ascii=False, indent=2), encoding="utf-8")
     if dataset is not None:
@@ -354,11 +391,13 @@ def main() -> None:
     if truth_src is not None:
         if stats.frames == 0:
             print("정답 센서에서 받은 데이터로 채점한 프레임이 없습니다. "
-                  f"(정답 메시지 {truth_src.received}개 수신, 시각이 안 맞은 프레임 {truth_missing}개)")
+                  f"(정답 메시지 {truth_src.received}개 수신, 시각이 안 맞은 프레임 {truth_missing}개)\n"
+                  "정답 메시지는 오는데 채점이 0이면 --truth-tolerance 0.05 로 다시 실행해 보세요.")
         else:
             print("\n" + stats.summary())
             if truth_missing:
-                print(f"  (정답 시각이 안 맞아 채점하지 못한 프레임 {truth_missing}개)")
+                print(f"  (정답과 시각이 {args.truth_tolerance}초 넘게 차이 나 채점에서 뺀 프레임 {truth_missing}개. "
+                      "정답 센서가 카메라보다 느리게 갱신되므로 정상이다)")
             print(f"\n기준값별 분석: python3 src/analyze.py {run_dir}")
     print(f"기록: {run_dir}/")
 

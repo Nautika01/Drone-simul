@@ -18,7 +18,7 @@ import cv2
 
 class DatasetWriter:
     def __init__(self, root: str | Path, class_names: list[str], run_id: str,
-                 interval: float = 0.5, tolerance: float = 0.035, min_size: int = 8, block: float = 10.0):
+                 interval: float = 0.5, tolerance: float = 0.02, min_size: int = 8, block: float = 10.0):
         self.root = Path(root)
         self.class_names = class_names
         self.run_id = run_id
