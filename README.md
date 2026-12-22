@@ -510,6 +510,26 @@ Gazebo 창 없이 돌리는데, 그 방식이 PC 에서 안 되면 `--gui` 를 �
 다만 시뮬 기체는 종류가 5가지뿐이고 실제 사진과 질감이 다르므로, 시뮬 데이터만으로 학습하면 실제 영상에서 통한다는 보장이 없다.
 실제 사진 데이터에 **보태는** 용도로 쓰고, 효과는 외부 시험용 점수(`evaluate.py`)로 확인한다.
 
+**실제 사진 + 시뮬 데이터로 학습하기.** 실제 사진만으로 학습한 모델은 시뮬 기체를 잘 못 잡을 수 있다 (반대도 마찬가지).
+두 데이터를 합쳐 학습하고, 보태기 전후를 같은 시험으로 비교한다.
+
+```bash
+# 1) 시뮬 데이터 모으기 (탭 하나에서 시뮬, 다른 탭에서 저장. 시드와 환경을 바꿔 가며 여러 번)
+SCHEME=2class TARGETS=8 SEED=101 bash scripts/run_sky.sh
+python3 src/detect.py --model models/aircraft_2class/weights/best.pt --duration 120 --save-dataset sky2 --baseline none
+
+# 2) 합치기 (이미지를 복사하지 않고 목록만 만든다). 시뮬 비중이 너무 커지지 않게 장수를 제한할 수 있다
+python3 data/merge.py --out aircraft_plus_sim --train aircraft_2class sky2 --limit sky2=2000
+
+# 3) 학습하고 같은 시험으로 비교
+python3 src/train.py --data aircraft_plus_sim --name aircraft_plus_sim --batch 16
+python3 src/evaluate.py --model models/aircraft_plus_sim/weights/best.pt --data aircraft_2class     # 실제 사진 점수가 떨어지지 않았는가
+python3 scripts/sweep.py --model models/aircraft_plus_sim/weights/best.pt --scheme 2class          # 시뮬 점수가 올랐는가
+```
+
+검증(val)은 실제 사진만 쓴다. 시뮬 데이터를 모을 때와 평가할 때는 **다른 시드**를 써야 한다
+(같은 시드면 같은 표적 배치라 외운 것을 다시 푸는 셈이다. 일괄 실험은 시드 1, 2 를 쓰므로 데이터는 101 처럼 다른 숫자로 모은다).
+
 ## 문제 해결
 
 | 증상 | 확인할 것 |
