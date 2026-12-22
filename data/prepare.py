@@ -453,28 +453,53 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
 
     # 묶음 붙이기
     alive = [it for it in alive if it["status"] == "keep"]
-    scenes = defaultdict(list)
-    for it, cluster in zip(alive, clusters(alive, scene_distance)):
-        scenes[cluster].append(it)
-    too_big = 0
-    for cluster, members in scenes.items():
-        # 비슷한 것끼리 사슬처럼 이어져 지나치게 커진 묶음(예: 빈 하늘 사진들)은 풀어 준다
-        oversized = len(members) > max_scene
-        too_big += len(members) if oversized else 0
+
+    def by_clusters(group: list[dict], distance: int) -> list[list[dict]]:
+        parts = defaultdict(list)
+        for it, cluster in zip(group, clusters(group, distance)):
+            parts[cluster].append(it)
+        return list(parts.values())
+
+    def tighten(members: list[dict], distance: int) -> list[list[dict]]:
+        """지나치게 큰 묶음을 더 엄격한 기준으로 다시 나눈다.
+
+        '비슷하다'는 사슬처럼 이어지기 때문에(A~B, B~C, ...) 빈 하늘 사진처럼 단조로운 이미지는 수천 장이 한 묶음이 된다.
+        그런 묶음은 기준을 2비트씩 조여 가며 쪼갠다. 정말 가까운 것끼리는 끝까지 같은 묶음에 남는다.
+        """
+        if len(members) <= max_scene:
+            return [members]
+        tighter = distance - 2
+        if tighter <= max_distance:
+            return [[it] for it in members]
+        out = []
+        for part in by_clusters(members, tighter):
+            out.extend(tighten(part, tighter))
+        return out
+
+    too_big = split_up = 0
+    scenes = []
+    for members in by_clusters(alive, scene_distance):
+        parts = tighten(members, scene_distance)
+        if len(members) > max_scene:
+            split_up += len(members)
+            too_big += sum(len(part) == 1 for part in parts)
+        scenes.extend(parts)
+    for members in scenes:
+        name = min(f"{it['source']}::{it['stem']}" for it in members)
         for it in members:
             if it["video"]:
                 it["group"] = f"{it['source']}::video::{it['video']}"
-            elif oversized or len(members) == 1:
+            elif len(members) == 1:
                 it["group"] = f"{it['source']}::{it['stem']}"
             else:
-                it["group"] = f"scene::{cluster}"
+                it["group"] = f"scene::{name}"
     # 한 장면 묶음 안에 영상 프레임이 섞여 있으면 그 장면 전체를 그 영상 묶음에 합친다
-    for members in scenes.values():
+    for members in scenes:
         videos = sorted({it["group"] for it in members if it["video"]})
-        if videos and len(members) <= max_scene:
+        if videos:
             for it in members:
                 it["group"] = videos[0]
-    return {"oversized_scene_images": too_big}
+    return {"oversized_scene_images": too_big, "split_up_images": split_up}
 
 
 def similar_across(a: list[int], b: list[int], distance: int) -> int:
@@ -703,13 +728,16 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
         lines.append("")
 
     lines += ["## 8. 학습용과 시험용이 섞이지 않았는지", "",
-              f"학습 이미지와 매우 비슷한(지각 해시 {args.scene}비트 이내) 이미지 수: "
-              f"검증 {leak['val']}장, 시험 {leak['test']}장.", "",
-              "0에 가까워야 한다. 비슷한 이미지는 한 묶음으로 같은 쪽에 넣기 때문에 보통 0이고, "
-              "지나치게 커서 풀어 준 묶음이 있을 때만 생긴다 "
-              f"(풀어 준 이미지 {dedup_info['oversized_scene_images']}장).", ""]
+              f"- 학습 이미지와 **거의 같은**(지각 해시 {dedup_info['tight']}비트 이내) 이미지: "
+              f"검증 {leak['val']}장, 시험 {leak['test']}장. **0에 가까워야 한다.**",
+              f"- 학습 이미지와 **비슷한**({args.scene}비트 이내) 이미지: "
+              f"검증 {dedup_info['loose']['val']}장, 시험 {dedup_info['loose']['test']}장. 참고용이다.", "",
+              f"비슷한 이미지는 한 묶음으로 같은 쪽에 넣는다. 다만 '비슷하다'는 사슬처럼 이어져서, 빈 하늘에 작은 기체가 찍힌 사진처럼 "
+              f"단조로운 이미지는 서로 다른 장면인데도 한 묶음이 된다. {args.max_scene}장을 넘는 묶음은 기준을 조여 가며 쪼갰다 "
+              f"(쪼갠 묶음의 이미지 {dedup_info['split_up_images']}장, 그중 끝까지 짝이 없어 낱장이 된 것 "
+              f"{dedup_info['oversized_scene_images']}장). 두 번째 숫자는 그렇게 갈라진 것들이라 0이 되지 않는다.", ""]
     if leak["val"] + leak["test"] > 0.02 * max(1, len(kept)):
-        warnings.append(f"시험·검증 이미지 {leak['val'] + leak['test']}장이 학습 이미지와 매우 비슷하다. 점수가 부풀려질 수 있다.")
+        warnings.append(f"시험·검증 이미지 {leak['val'] + leak['test']}장이 학습 이미지와 거의 같다. 점수가 부풀려질 수 있다.")
 
     lines += ["## 확인할 것", ""]
     lines += [f"- {w}" for w in warnings] or ["- 자동 점검에서 걸린 항목 없음"]
@@ -770,15 +798,23 @@ def run(args) -> dict:
     assign_splits(items, infos, args.val, args.test)
     kept_now = [it for it in items if it["status"] == "keep"]
     train_hashes = [it["dhash"] for it in kept_now if it["split"] == "train"]
-    leak = {}
-    for split in ("val", "test"):
-        mine = [it for it in kept_now if it["split"] == split]
-        if orientation and mine and train_hashes:
-            every = np.array([[it["dhash"], *it["dhash_var"]] for it in mine], dtype=np.uint64)
-            rows, _ = orientation_matches(every.reshape(-1), np.array(train_hashes, dtype=np.uint64), args.scene)
-            leak[split] = int(len(np.unique(rows // every.shape[1])))
-        else:
-            leak[split] = similar_across([it["dhash"] for it in mine], train_hashes, args.scene)
+
+    def count_similar(distance: int) -> dict:
+        found = {}
+        for split in ("val", "test"):
+            mine = [it for it in kept_now if it["split"] == split]
+            if orientation and mine and train_hashes:
+                every = np.array([[it["dhash"], *it["dhash_var"]] for it in mine], dtype=np.uint64)
+                rows, _ = orientation_matches(every.reshape(-1), np.array(train_hashes, dtype=np.uint64), distance)
+                found[split] = int(len(np.unique(rows // every.shape[1])))
+            else:
+                found[split] = similar_across([it["dhash"] for it in mine], train_hashes, distance)
+        return found
+
+    # 큰 묶음을 쪼갤 때 마지막까지 지키는 기준(tight)과, 처음에 묶는 기준(args.scene) 두 가지로 센다
+    tight = min(args.scene, args.near_dup + 1 + (args.scene - args.near_dup - 1) % 2)
+    leak = count_similar(tight)
+    dedup_info["tight"], dedup_info["loose"] = tight, count_similar(args.scene)
 
     print("5/6 결과 쓰는 중")
     if out.exists():
@@ -796,7 +832,8 @@ def run(args) -> dict:
     summary = {"received": len(items), "kept": len(kept),
                "splits": dict(Counter(it["split"] for it in kept)),
                "dropped": dict(Counter(it["reason"] for it in items if it["status"] == "drop")),
-               "similar_to_train": leak,
+               "similar_to_train": leak, "loosely_similar_to_train": dedup_info["loose"],
+               "split_up_images": dedup_info["split_up_images"],
                "warnings": warnings}
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n받은 이미지 {len(items)}장 -> 남은 이미지 {len(kept)}장  {summary['splits']}")

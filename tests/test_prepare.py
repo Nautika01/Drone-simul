@@ -16,7 +16,7 @@ import tempfile
 import types
 import unittest
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import cv2
@@ -272,6 +272,32 @@ class FlipsAndSchemes(unittest.TestCase):
         self.assertEqual(prepare.apply_scheme(config, "3class")["classes"], ["fixed_wing", "multirotor", "vtol"])
         with self.assertRaises(SystemExit):
             prepare.apply_scheme(config, "5class")
+
+    def test_chained_scenes_are_split_but_close_ones_stay_together(self):
+        """비슷한 이미지가 사슬처럼 이어져 큰 묶음이 되면, 가까운 것끼리만 남기고 쪼갠다."""
+        import random
+        rng = random.Random(3)
+        masks = [0b000000111, 0b000111000, 0b111000000]           # 한 덩어리 안에서는 서로 6비트 차이
+        base, items = rng.getrandbits(64) & ~0x1FF, []
+        for clump in range(100):
+            for k, mask in enumerate(masks):
+                items.append({"source": "s", "path": f"c{clump}_{k}.jpg", "w": 640, "h": 480,
+                              "stem": f"c{clump:03d}_{k}", "video": None, "md5": f"{clump}-{k}",
+                              "dhash": base ^ mask, "dhash_var": [rng.getrandbits(64) for _ in range(7)],
+                              "status": "keep", "reason": ""})
+            flip = 0
+            for bit in rng.sample(range(9, 64), 9):               # 다음 덩어리와는 9비트 차이
+                flip |= 1 << bit
+            base ^= flip
+        info = prepare.deduplicate(items, {"s": {"priority": 1}}, 5, 30, scene_distance=10, max_scene=200)
+        self.assertTrue(all(it["status"] == "keep" for it in items))
+        groups = defaultdict(set)
+        for it in items:
+            groups[it["group"]].add(it["stem"][:4])
+        self.assertEqual(len(groups), 100)                         # 300장짜리 사슬이 100개 덩어리로
+        self.assertTrue(all(len(clumps) == 1 for clumps in groups.values()))
+        self.assertEqual(info["split_up_images"], 300)
+        self.assertEqual(info["oversized_scene_images"], 0)
 
     def test_orientation_clusters_only_links_true_copies(self):
         grays = [cv2.cvtColor(picture(900 + i), cv2.COLOR_BGR2GRAY) for i in range(5)]
