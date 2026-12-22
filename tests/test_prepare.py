@@ -106,7 +106,7 @@ class PrepareEndToEnd(unittest.TestCase):
         lets = zips / "letspro_unzipped"
         data_yaml(lets, "drone-dqeaq", ["Fixed-wing drone", "Hexacopter drone", "Quadcopter drone", "Single-Rotor drone"])
         for i in range(8):
-            add(lets, "train", f"lp{i}_jpg.rf.{i:04x}", picture(400 + i), f"{i % 4} 0.5 0.5 0.4 0.4\n")
+            add(lets, "train", f"lp{i}_jpg.rf.{i:04x}", picture(430 + i), f"{i % 4} 0.5 0.5 0.4 0.4\n")
 
         # --- 설정에 없는 데이터셋: 규칙으로만 대응한다
         other = zips / "mystery_unzipped"
@@ -210,6 +210,82 @@ class PrepareEndToEnd(unittest.TestCase):
         with (self.out / "manifest.csv").open(encoding="utf-8-sig") as f:
             after = {r["original_file"]: (r["status"], r["split"]) for r in csv.DictReader(f)}
         self.assertEqual(before, after)
+
+
+class FlipsAndSchemes(unittest.TestCase):
+    """증강본을 원본처럼 올린 데이터셋과 2종 분류 체계."""
+
+    def build(self, tmp: Path) -> Path:
+        zips = tmp / "zips"
+        root = zips / "main_unzipped"
+        data_yaml(root, "drone-tbxzo-abcde", ["Fixed-Wing-Drone", "Fixed-wing-hybrid-VTOL-Drone", "Multi-Rotor-Drone"])
+        rng = np.random.default_rng(0)
+        for i in range(6):
+            image = picture(700 + i)
+            add(root, "train", f"orig{i}_jpg.rf.{i:04x}", image, f"{i % 3} " + BOX)
+            noisy = image.copy()                                             # 잡음 섞은 사본을 뒤집고 돌려서 저장
+            dots = rng.random(noisy.shape[:2]) < 0.01
+            noisy[dots] = 255
+            add(root, "train", f"flip{i}_jpg.rf.{i:04x}", cv2.flip(noisy, 1), f"{i % 3} " + BOX)
+            add(root, "valid", f"turn{i}_jpg.rf.{i:04x}", cv2.rotate(noisy, cv2.ROTATE_90_CLOCKWISE), f"{i % 3} " + BOX)
+            add(root, "test", f"gray{i}_jpg.rf.{i:04x}",
+                cv2.cvtColor(cv2.cvtColor(cv2.flip(noisy, 0), cv2.COLOR_BGR2GRAY), cv2.COLOR_GRAY2BGR), f"{i % 3} " + BOX)
+        return zips
+
+    def args(self, tmp: Path, zips: Path, **extra):
+        base = dict(zips=str(zips), out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
+                    near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
+                    review_samples=12, seed=0)
+        return types.SimpleNamespace(**(base | extra))
+
+    def test_flipped_and_rotated_copies_are_removed(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            summary = prepare.run(self.args(tmp, self.build(tmp)))
+            self.assertEqual(summary["kept"], 6)
+            self.assertEqual(summary["dropped"].get("flipped_duplicate"), 18)
+            self.assertEqual(summary["similar_to_train"], {"val": 0, "test": 0})
+            self.assertIn("뒤집기·회전 사본", (tmp / "out" / "report.md").read_text(encoding="utf-8"))
+
+    def test_keep_flips_turns_it_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            summary = prepare.run(self.args(tmp, self.build(tmp), keep_flips=True))
+            self.assertEqual(summary["kept"], 24)
+            self.assertNotIn("flipped_duplicate", summary["dropped"])
+
+    def test_two_class_scheme_merges_vtol_into_fixed_wing(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            prepare.run(self.args(tmp, self.build(tmp), scheme="2class"))
+            out = tmp / "out"
+            text = (out / "data.yaml").read_text(encoding="utf-8")
+            self.assertIn("fixed_wing", text)
+            self.assertNotIn("vtol", text)
+            ids = Counter(line.split()[0] for f in (out / "labels").rglob("*.txt") for line in f.read_text().splitlines())
+            self.assertEqual(ids, Counter({"0": 4, "1": 2}))     # 고정익 2 + VTOL 2 -> 0번, 멀티콥터 2 -> 1번
+            self.assertIn("vtol 을 합침", (out / "report.md").read_text(encoding="utf-8"))
+
+    def test_default_output_folder_follows_scheme(self):
+        config = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))
+        self.assertEqual(prepare.apply_scheme(config, "2class")["classes"], ["fixed_wing", "multirotor"])
+        self.assertEqual(prepare.apply_scheme(config, "3class")["classes"], ["fixed_wing", "multirotor", "vtol"])
+        with self.assertRaises(SystemExit):
+            prepare.apply_scheme(config, "5class")
+
+    def test_orientation_clusters_only_links_true_copies(self):
+        grays = [cv2.cvtColor(picture(900 + i), cv2.COLOR_BGR2GRAY) for i in range(5)]
+        grays.append(cv2.rotate(grays[0], cv2.ROTATE_180))
+        grays.append(cv2.flip(grays[1], 0))
+        hashes = [prepare.dhash(g) for g in grays]
+        variants = [prepare.dhash_variants(g) for g in grays]
+        self.assertEqual(len(variants[0]), 7)
+        plain = prepare.near_duplicate_clusters(hashes, 5)
+        self.assertEqual(len(set(plain)), 7)                      # 방향을 안 보면 전부 다른 이미지
+        turned = prepare.orientation_clusters(hashes, variants, 5)
+        self.assertEqual(len(set(turned)), 5)
+        self.assertEqual(turned[5], turned[0])
+        self.assertEqual(turned[6], turned[1])
 
 
 class PrepareUnits(unittest.TestCase):

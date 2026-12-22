@@ -88,5 +88,24 @@
         ]
       }
     }
+  },
+  "schemes": {
+    "_설명": "prepare.py --scheme 으로 고른다. merge 는 대응 결과를 다른 클래스로 합친다. 2class 는 프로펠러 붐이 달린 하이브리드 VTOL 을 고정익형에 넣는다: 데이터셋마다 VTOL 을 따로 나누기도 하고 고정익에 넣기도 해서, 3종으로 합치면 같은 모양에 다른 라벨이 붙기 때문이다.",
+    "3class": {
+      "classes": [
+        "fixed_wing",
+        "multirotor",
+        "vtol"
+      ]
+    },
+    "2class": {
+      "classes": [
+        "fixed_wing",
+        "multirotor"
+      ],
+      "merge": {
+        "vtol": "fixed_wing"
+      }
+    }
   }
 }

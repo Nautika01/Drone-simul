@@ -43,7 +43,8 @@ VIDEO_PATTERN = re.compile(r"^(?P<video>.+?)[_.-](?:mp4|mov|avi|mkv|webm|m4v)[-_
 SIZE_BUCKETS = [("작음(<32px)", 0, 32), ("중간(32~96px)", 32, 96), ("큼(>=96px)", 96, 10 ** 9)]
 REASON_KO = {"label_file_missing": "라벨 파일 없음", "only_unmapped_classes": "대응 안 되는 클래스만 있음",
              "contains_unmapped_class": "대응 안 되는 클래스가 섞여 있음", "exact_duplicate": "완전히 같은 파일",
-             "near_duplicate": "거의 같은 이미지", "video_frame_thinned": "영상 프레임 솎아냄",
+             "near_duplicate": "거의 같은 이미지", "flipped_duplicate": "뒤집거나 돌린 같은 이미지",
+             "video_frame_thinned": "영상 프레임 솎아냄",
              "only_tiny_boxes": "너무 작은 박스만 있음"}
 
 
@@ -80,6 +81,61 @@ def dhash(gray: np.ndarray) -> int:
     for bit in bits:
         value = (value << 1) | int(bit)
     return value
+
+
+def dhash_variants(gray: np.ndarray) -> list[int]:
+    """좌우 뒤집기와 90도 회전으로 만들 수 있는 나머지 7가지 방향의 지각 해시.
+
+    증강본(뒤집거나 돌린 사본)을 원본처럼 올려 둔 데이터셋에서 같은 사진을 찾아내는 데 쓴다.
+    """
+    out = []
+    for flipped in (False, True):
+        base = cv2.flip(gray, 1) if flipped else gray
+        for turn in (None, cv2.ROTATE_90_CLOCKWISE, cv2.ROTATE_180, cv2.ROTATE_90_COUNTERCLOCKWISE):
+            if not flipped and turn is None:
+                continue
+            out.append(dhash(base if turn is None else cv2.rotate(base, turn)))
+    return out
+
+
+def _popcount(values: np.ndarray) -> np.ndarray:
+    if hasattr(np, "bitwise_count"):
+        return np.bitwise_count(values)
+    table = np.array([bin(i).count("1") for i in range(256)], dtype=np.uint8)
+    return table[values.view(np.uint8).reshape(values.shape + (8,))].sum(axis=-1)
+
+
+def orientation_matches(queries: np.ndarray, targets: np.ndarray, distance: int, batch: int = 512):
+    """queries 의 각 해시와 distance 비트 이내인 targets 의 위치를 (query 번호, target 번호) 배열로 돌려준다."""
+    rows, cols = [], []
+    targets = targets.astype(np.uint64)
+    for start in range(0, len(queries), batch):
+        part = queries[start:start + batch].astype(np.uint64)
+        near = _popcount(part[:, None] ^ targets[None, :]) <= distance
+        r, c = np.nonzero(near)
+        rows.append(r + start)
+        cols.append(c)
+    if not rows:
+        return np.zeros(0, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    return np.concatenate(rows), np.concatenate(cols)
+
+
+def orientation_clusters(hashes: list[int], variants: list[list[int]], distance: int) -> list[int]:
+    """near_duplicate_clusters 와 같되, 뒤집거나 90도 돌린 것도 같은 이미지로 묶는다."""
+    base = near_duplicate_clusters(hashes, distance)
+    if not hashes:
+        return base
+    uf = UnionFind(len(hashes))
+    for i, root in enumerate(base):
+        uf.union(i, root)
+    targets = np.array(hashes, dtype=np.uint64)
+    flat = np.array([v for row in variants for v in row], dtype=np.uint64)
+    per = len(variants[0]) if variants and variants[0] else 0
+    if per:
+        rows, cols = orientation_matches(flat, targets, distance)
+        for r, c in zip((rows // per).tolist(), cols.tolist()):
+            uf.union(r, c)
+    return [uf.find(i) for i in range(len(hashes))]
 
 
 def read_labels(path: Path, n_classes: int) -> tuple[list[tuple[int, float, float, float, float]], Counter]:
@@ -206,13 +262,14 @@ def scan_source(root: Path, config: dict, assign: dict | None = None) -> tuple[d
             issues["unreadable_image"] += 1
             continue
         h, w = image.shape[:2]
+        gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
         boxes, label_issues = read_labels(label_path, len(meta["names"]))
         issues.update(label_issues)
         stem = original_stem(image_path.name)
         items.append({"source": project, "path": image_path, "orig_split": split, "w": w, "h": h,
                       "stem": stem, "video": video_group(stem),
                       "md5": hashlib.md5(image_path.read_bytes()).hexdigest(),
-                      "dhash": dhash(cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)),
+                      "dhash": dhash(gray), "dhash_var": dhash_variants(gray),
                       "raw_boxes": boxes, "label_missing": bool(label_issues["label_file_missing"]),
                       "status": "keep", "reason": ""})
     return info, items, issues
@@ -224,12 +281,29 @@ def map_class(name: str, source_info: dict, config: dict) -> tuple[str | None, s
     """원본 클래스 이름을 목표 클래스로. (목표 클래스 또는 None, 적용된 근거)"""
     lowered = name.strip().lower()
     overrides = {k.lower(): v for k, v in (source_info.get("class_map") or {}).items()}
+    target, why = None, "대응 없음"
     if lowered in overrides:
-        return overrides[lowered], "지정"
-    for rule in config["rules"]:
-        if any(keyword in lowered for keyword in rule["keywords"]):
-            return rule["class"], "규칙"
-    return None, "대응 없음"
+        target, why = overrides[lowered], "지정"
+    else:
+        for rule in config["rules"]:
+            if any(keyword in lowered for keyword in rule["keywords"]):
+                target, why = rule["class"], "규칙"
+                break
+    merged = (config.get("merge") or {}).get(target)
+    if merged:
+        return merged, f"{why}, {target} 을 합침"
+    return target, why
+
+
+def apply_scheme(config: dict, scheme: str | None) -> dict:
+    """분류 체계(2종/3종)를 고른다. 설정의 schemes 에서 classes 와 merge 를 가져온다."""
+    if not scheme:
+        return config
+    schemes = config.get("schemes") or {}
+    if scheme not in schemes:
+        raise SystemExit(f"분류 체계 '{scheme}' 이 설정에 없습니다. 쓸 수 있는 값: {', '.join(schemes) or '(없음)'}")
+    chosen = schemes[scheme]
+    return {**config, "classes": chosen["classes"], "merge": chosen.get("merge") or {}, "scheme": scheme}
 
 
 def apply_class_mapping(items: list[dict], infos: dict, config: dict) -> dict:
@@ -319,7 +393,7 @@ def near_duplicate_clusters(hashes: list[int], max_distance: int) -> list[int]:
 
 
 def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video: int,
-                scene_distance: int = 10, max_scene: int = 200) -> dict:
+                scene_distance: int = 10, max_scene: int = 200, orientation: bool = True) -> dict:
     """중복을 표시하고, 분할에 쓸 묶음(group)을 붙인다.
 
     묶음은 '같이 움직여야 하는 이미지들'이다. 같은 영상의 프레임, 그리고 중복까지는 아니지만 꽤 비슷한 이미지
@@ -346,6 +420,21 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
         for extra in sorted(members, key=rank)[1:]:
             extra["status"], extra["reason"] = "drop", "near_duplicate"
 
+    # 뒤집거나 90도 돌린 사본 (게시자가 증강본을 원본처럼 올린 경우)
+    def clusters(group: list[dict], distance: int) -> list[int]:
+        if orientation:
+            return orientation_clusters([it["dhash"] for it in group], [it["dhash_var"] for it in group], distance)
+        return near_duplicate_clusters([it["dhash"] for it in group], distance)
+
+    if orientation:
+        alive = [it for it in alive if it["status"] == "keep"]
+        by_cluster = defaultdict(list)
+        for it, cluster in zip(alive, clusters(alive, max_distance)):
+            by_cluster[cluster].append(it)
+        for members in by_cluster.values():
+            for extra in sorted(members, key=rank)[1:]:
+                extra["status"], extra["reason"] = "drop", "flipped_duplicate"
+
     # 영상 프레임 솎아내기: 영상 하나에서 고르게 max_per_video 장만 남긴다
     alive = [it for it in alive if it["status"] == "keep"]
     by_video = defaultdict(list)
@@ -365,7 +454,7 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     # 묶음 붙이기
     alive = [it for it in alive if it["status"] == "keep"]
     scenes = defaultdict(list)
-    for it, cluster in zip(alive, near_duplicate_clusters([it["dhash"] for it in alive], scene_distance)):
+    for it, cluster in zip(alive, clusters(alive, scene_distance)):
         scenes[cluster].append(it)
     too_big = 0
     for cluster, members in scenes.items():
@@ -515,7 +604,8 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
     classes = config["classes"]
     kept = [it for it in items if it["status"] == "keep"]
     lines = ["# 데이터 정제 리포트", "",
-             f"- 결과 폴더: `{out}`", f"- 목표 클래스: {', '.join(classes)}",
+             f"- 결과 폴더: `{out}`",
+             f"- 분류 체계: {config.get('scheme', '3class')} / 목표 클래스: {', '.join(classes)}",
              f"- 설정: 비슷한 이미지 기준 {args.near_dup}비트, 영상당 최대 {args.max_per_video}장, "
              f"최소 박스 {args.min_box}px, 검증 {args.val:.0%} / 시험 {args.test:.0%}", ""]
 
@@ -537,8 +627,8 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
     lines.append("")
 
     lines += ["## 3. 단계별 장수", "",
-              "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 영상 솎아냄 | 작은 박스뿐 | 남은 장수 |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 뒤집기·회전 사본 | 영상 솎아냄 | 작은 박스뿐 | 남은 장수 |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     warnings = []
     for key, info in infos.items():
         mine = [it for it in items if it["source"] == key]
@@ -548,7 +638,7 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
         remain = sum(it["status"] == "keep" for it in mine)
         total = len(mine) + scan_issues[key]["unreadable_image"]
         lines.append(f"| {info['title']} | {total} | {fmt} | {cls_drop} | {reasons['exact_duplicate']} | "
-                     f"{reasons['near_duplicate']} | {reasons['video_frame_thinned']} | "
+                     f"{reasons['near_duplicate']} | {reasons['flipped_duplicate']} | {reasons['video_frame_thinned']} | "
                      f"{reasons['only_tiny_boxes']} | **{remain}** |")
         if total and remain / total < 0.5 and reasons:
             top, n = reasons.most_common(1)[0]
@@ -634,9 +724,10 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
 # ---------------------------------------------------------------- 실행
 
 def run(args) -> dict:
-    config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    config = apply_scheme(json.loads(Path(args.config).read_text(encoding="utf-8")), getattr(args, "scheme", None))
     classes = config["classes"]
-    out = Path(args.out)
+    out = Path(args.out or REPO / "datasets" / ("aircraft_v1" if config.get("scheme", "3class") == "3class"
+                                                else f"aircraft_{config['scheme']}"))
     raw = Path(args.raw)
 
     print("1/6 데이터셋 읽는 중")
@@ -671,14 +762,23 @@ def run(args) -> dict:
     tiny_removed = drop_tiny_boxes(items, args.min_box)
 
     print("3/6 중복 제거")
-    dedup_info = deduplicate(items, infos, args.near_dup, args.max_per_video, args.scene, args.max_scene)
+    orientation = not getattr(args, "keep_flips", False)
+    dedup_info = deduplicate(items, infos, args.near_dup, args.max_per_video, args.scene, args.max_scene,
+                             orientation=orientation)
 
     print("4/6 분할")
     assign_splits(items, infos, args.val, args.test)
     kept_now = [it for it in items if it["status"] == "keep"]
     train_hashes = [it["dhash"] for it in kept_now if it["split"] == "train"]
-    leak = {split: similar_across([it["dhash"] for it in kept_now if it["split"] == split], train_hashes, args.scene)
-            for split in ("val", "test")}
+    leak = {}
+    for split in ("val", "test"):
+        mine = [it for it in kept_now if it["split"] == split]
+        if orientation and mine and train_hashes:
+            every = np.array([[it["dhash"], *it["dhash_var"]] for it in mine], dtype=np.uint64)
+            rows, _ = orientation_matches(every.reshape(-1), np.array(train_hashes, dtype=np.uint64), args.scene)
+            leak[split] = int(len(np.unique(rows // every.shape[1])))
+        else:
+            leak[split] = similar_across([it["dhash"] for it in mine], train_hashes, args.scene)
 
     print("5/6 결과 쓰는 중")
     if out.exists():
@@ -713,7 +813,11 @@ def run(args) -> dict:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--zips", required=True, help="내려받은 zip 들이 있는 폴더")
-    ap.add_argument("--out", default=str(REPO / "datasets" / "aircraft_v1"), help="정제된 데이터셋을 쓸 폴더")
+    ap.add_argument("--out", help="정제된 데이터셋을 쓸 폴더 (기본: datasets/aircraft_v1, 2종이면 datasets/aircraft_2class)")
+    ap.add_argument("--scheme", default="3class",
+                    help="분류 체계. 3class=고정익/멀티콥터/VTOL, 2class=고정익형(VTOL 포함)/멀티콥터")
+    ap.add_argument("--keep-flips", action="store_true",
+                    help="뒤집거나 90도 돌린 사본을 중복으로 보지 않는다 (기본은 중복으로 보고 하나만 남김)")
     ap.add_argument("--raw", default=str(REPO / "datasets" / "raw"), help="zip 을 풀어 둘 폴더")
     ap.add_argument("--config", default=str(CONFIG), help="출처·클래스 규칙 파일")
     ap.add_argument("--near-dup", type=int, default=5, help="지각 해시가 이 비트 수 이하로 다르면 같은 이미지로 본다 (0~10)")
