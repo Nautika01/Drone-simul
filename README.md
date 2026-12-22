@@ -11,7 +11,7 @@ QGroundControl  <-- MAVLink -->   PX4 SITL (가상 비행 컨트롤러)
                                   Gazebo (물리 + 카메라 렌더링)
                                         | 카메라 영상 (gz-transport)
                                   src/view_camera.py  영상 확인
-                                  src/detect.py       YOLO 탐지 + 기록
+                                  src/detect.py       YOLO 탐지 + 추적 + 이벤트 기록
 ```
 
 - **PX4 SITL**: 실제 드론에 들어가는 비행 제어 소프트웨어를 PC에서 그대로 실행한 것
@@ -94,18 +94,43 @@ python3 src/view_camera.py --save 30   # 30프레임마다 captures/ 에 저장
 
 Gazebo 창 오른쪽 위 메뉴(⋮)에서 "Image Display"를 추가해도 같은 영상을 볼 수 있다.
 
-## 6. 객체 탐지 돌려보기
+## 6. 객체 탐지 + 추적
 
 ```bash
 python3 src/detect.py
 ```
 
-사전학습된 YOLO 모델로 프레임마다 탐지하고 결과를 `runs/<시각>/` 에 남긴다.
+사전학습된 YOLO 모델로 탐지하고, 같은 물체를 프레임 간에 추적해 **물체 한 개 = 이벤트 한 건**으로 묶는다.
+물체가 화면에서 3초 이상 사라지면(또는 `q`/`Ctrl+C` 로 종료하면) 이벤트가 닫히면서 터미널에 한 줄이 찍힌다.
 
-- `events.jsonl`: 탐지 기록 (클래스, 신뢰도, 박스 좌표, 시뮬 시각)
-- `review/`: 신뢰도가 애매한(기본 0.25~0.60) 탐지가 포함된 프레임 이미지
+```
+[이벤트 #1] car 확정 | 41.2초 관측, 198프레임, 최고 0.89
+[이벤트 #2] car 검토 (low_confidence, class_conflict) | 12.0초 관측, 55프레임, 최고 0.57
+```
 
-초록 박스는 확정(confirmed), 주황 박스는 검토 대상(review)이다. 기준은 `--conf-low`, `--conf-high` 로 바꾼다.
+| 상태 | 의미 |
+|---|---|
+| confirmed (확정) | 충분히 오래, 높은 신뢰도로, 한 가지 클래스로 관측됨 |
+| review (검토) | 담당자 확인 필요. 이유가 `reasons` 에 기록됨 |
+| noise (노이즈) | 몇 프레임 스치고 사라진 약한 탐지. 기록만 하고 전달하지 않음 |
+
+| 검토 이유 | 의미 |
+|---|---|
+| `low_confidence` | 최고 신뢰도가 확정 기준(`--conf-high`, 기본 0.60)에 못 미침 |
+| `unstable_confidence` | 기준을 넘긴 프레임이 전체의 30% 미만 |
+| `class_conflict` | 프레임마다 클래스가 바뀜 (예: car ↔ truck) |
+| `short_track` | 관측 프레임이 너무 적음 (`--min-frames`, 기본 5) |
+
+결과는 `runs/<시각>/` 에 남는다.
+
+- `events.jsonl`: 물체 한 개당 한 줄. 담당자에게 넘길 단위
+- `frames.jsonl`: 프레임별 원본 탐지 기록 (분석용)
+- `review/`, `confirmed/`: 각 이벤트에서 신뢰도가 가장 높았던 순간의 이미지
+
+화면의 박스에는 추적 번호가 `id3 car 0.82` 처럼 붙는다. 같은 물체인데 번호가 자꾸 바뀌면 추적이 끊기는 것이고,
+그만큼 이벤트가 여러 건으로 쪼개진다. `--max-fps` 를 올리면(예: 10) 추적이 안정된다.
+
+판정 규칙은 `src/events.py` 의 `Rules` 에 모여 있다.
 
 사전학습 모델은 실제 사진으로 학습됐기 때문에 시뮬 영상에서는 놓치거나 틀리는 경우가 많다.
 이게 정상이고, 다음 단계(시뮬 데이터로 학습, 오탐/미탐 분석)의 출발점이다.
@@ -129,7 +154,8 @@ scripts/run_sim.sh     시뮬레이션 실행
 scripts/make_world.py  기본 월드에 탐지 대상 물체를 추가한 테스트 월드 생성
 src/gz_camera.py       Gazebo 카메라 영상 수신 헬퍼
 src/view_camera.py     영상 확인/저장
-src/detect.py          YOLO 탐지 + 이벤트 기록
+src/detect.py          YOLO 탐지 + 추적 + 이벤트 기록
+src/events.py          추적 결과를 물체 단위 이벤트로 묶고 판정하는 규칙
 ```
 
 ## 다음 단계
