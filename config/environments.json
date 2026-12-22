@@ -1,10 +1,14 @@
 {
-  "_설명": "환경 프리셋. 색은 [빨강, 초록, 파랑] 0~1. sun_direction 은 빛이 나아가는 방향(z 가 -1 에 가까울수록 해가 높다). sky 를 켜면 구름 낀 하늘 그림이 배경이 되고, 끄면 background 색이 배경이 된다. ground 를 생략하면 지면 색을 바꾸지 않는다.",
-  "day":      {"이름": "맑은 낮",   "sun_direction": [-0.4, 0.3, -0.85], "sun": [0.95, 0.95, 0.90], "ambient": [0.45, 0.45, 0.45], "background": [0.55, 0.72, 0.92], "sky": true,  "shadows": true,  "ground": [0.40, 0.48, 0.34]},
-  "overcast": {"이름": "흐림",      "sun_direction": [-0.2, 0.1, -0.97], "sun": [0.45, 0.45, 0.47], "ambient": [0.62, 0.62, 0.64], "background": [0.72, 0.74, 0.77], "sky": false, "shadows": false, "ground": [0.36, 0.42, 0.32]},
-  "dusk":     {"이름": "해질녘",    "sun_direction": [-0.95, 0.2, -0.22], "sun": [0.95, 0.55, 0.30], "ambient": [0.28, 0.24, 0.26], "background": [0.85, 0.55, 0.40], "sky": false, "shadows": true,  "ground": [0.36, 0.40, 0.30]},
-  "night":    {"이름": "밤",        "sun_direction": [-0.3, 0.2, -0.93], "sun": [0.07, 0.08, 0.12], "ambient": [0.035, 0.035, 0.05], "background": [0.012, 0.014, 0.03], "sky": false, "shadows": false, "ground": [0.30, 0.34, 0.28]},
-  "desert":   {"이름": "사막",      "sun_direction": [-0.3, 0.2, -0.93], "sun": [1.0, 0.97, 0.90],  "ambient": [0.50, 0.48, 0.44], "background": [0.62, 0.76, 0.93], "sky": true,  "shadows": true,  "ground": [0.76, 0.66, 0.46]},
-  "snow":     {"이름": "눈",        "sun_direction": [-0.3, 0.2, -0.93], "sun": [0.70, 0.70, 0.74], "ambient": [0.66, 0.66, 0.70], "background": [0.80, 0.82, 0.86], "sky": false, "shadows": true,  "ground": [0.90, 0.91, 0.94]},
-  "sea":      {"이름": "바다",      "sun_direction": [-0.4, 0.3, -0.85], "sun": [0.95, 0.95, 0.90], "ambient": [0.45, 0.45, 0.48], "background": [0.55, 0.72, 0.92], "sky": true,  "shadows": true,  "ground": [0.07, 0.20, 0.33]}
+  "_설명": "환경 프리셋. 색은 [빨강, 초록, 파랑] 0~1. sun_direction 은 빛이 나아가는 방향(z 가 -1 에 가까울수록 해가 높다). sky 를 켜면 구름 낀 하늘 그림이 배경이 되고, 끄면 background 색이 배경이 된다. ground 를 생략하면 지면 색을 바꾸지 않는다. 프로젝트의 운용 범위는 낮이다: day, overcast, frontlight, backlight, pale, storm 이 낮 안에서의 변화이고, dusk 와 night 는 범위 밖(범위를 벗어났을 때 경고가 뜨는지 확인하는 용도)이다.",
+  "day":        {"이름": "맑은 낮", "sun_direction": [-0.4, 0.3, -0.85], "sun": [0.95, 0.95, 0.9], "ambient": [0.45, 0.45, 0.45], "background": [0.55, 0.72, 0.92], "sky": true, "shadows": true, "ground": [0.4, 0.48, 0.34]},
+  "overcast":   {"이름": "흐림", "sun_direction": [-0.2, 0.1, -0.97], "sun": [0.45, 0.45, 0.47], "ambient": [0.62, 0.62, 0.64], "background": [0.72, 0.74, 0.77], "sky": false, "shadows": false, "ground": [0.36, 0.42, 0.32]},
+  "frontlight": {"이름": "순광 (해가 카메라 뒤)", "sun_direction": [0.8, 0.15, -0.58], "sun": [1.0, 0.98, 0.94], "ambient": [0.42, 0.42, 0.42], "background": [0.55, 0.72, 0.92], "sky": true, "shadows": true, "ground": [0.4, 0.48, 0.34]},
+  "backlight":  {"이름": "역광 (해가 카메라 앞)", "sun_direction": [-0.86, 0.1, -0.5], "sun": [1.0, 0.98, 0.94], "ambient": [0.3, 0.3, 0.32], "background": [0.62, 0.76, 0.93], "sky": true, "shadows": true, "ground": [0.4, 0.48, 0.34]},
+  "pale":       {"이름": "옅고 밝은 하늘", "sun_direction": [-0.3, 0.2, -0.93], "sun": [0.7, 0.7, 0.7], "ambient": [0.7, 0.7, 0.71], "background": [0.88, 0.9, 0.92], "sky": false, "shadows": true, "ground": [0.44, 0.5, 0.4]},
+  "storm":      {"이름": "먹구름 (어두운 낮)", "sun_direction": [-0.2, 0.1, -0.97], "sun": [0.28, 0.28, 0.3], "ambient": [0.34, 0.34, 0.36], "background": [0.36, 0.38, 0.42], "sky": false, "shadows": false, "ground": [0.26, 0.31, 0.24]},
+  "dusk":       {"이름": "해질녘", "sun_direction": [-0.95, 0.2, -0.22], "sun": [0.95, 0.55, 0.3], "ambient": [0.28, 0.24, 0.26], "background": [0.85, 0.55, 0.4], "sky": false, "shadows": true, "ground": [0.36, 0.4, 0.3]},
+  "night":      {"이름": "밤", "sun_direction": [-0.3, 0.2, -0.93], "sun": [0.07, 0.08, 0.12], "ambient": [0.035, 0.035, 0.05], "background": [0.012, 0.014, 0.03], "sky": false, "shadows": false, "ground": [0.3, 0.34, 0.28]},
+  "desert":     {"이름": "사막", "sun_direction": [-0.3, 0.2, -0.93], "sun": [1.0, 0.97, 0.9], "ambient": [0.5, 0.48, 0.44], "background": [0.62, 0.76, 0.93], "sky": true, "shadows": true, "ground": [0.76, 0.66, 0.46]},
+  "snow":       {"이름": "눈", "sun_direction": [-0.3, 0.2, -0.93], "sun": [0.7, 0.7, 0.74], "ambient": [0.66, 0.66, 0.7], "background": [0.8, 0.82, 0.86], "sky": false, "shadows": true, "ground": [0.9, 0.91, 0.94]},
+  "sea":        {"이름": "바다", "sun_direction": [-0.4, 0.3, -0.85], "sun": [0.95, 0.95, 0.9], "ambient": [0.45, 0.45, 0.48], "background": [0.55, 0.72, 0.92], "sky": true, "shadows": true, "ground": [0.07, 0.2, 0.33]}
 }

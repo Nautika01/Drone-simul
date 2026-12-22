@@ -8,7 +8,10 @@
 사용 예:
   python3 scripts/sweep.py --model models/aircraft_2class/weights/best.pt --scheme 2class
   python3 scripts/sweep.py --model models/aircraft_2class/weights/best.pt --scheme 2class \\
-      --envs day,overcast,dusk,night --seeds 1,2,3 --targets 8 --duration 90
+      --envs day,overcast,backlight --seeds 1,2,3 --targets 8 --duration 90
+
+운용 범위는 낮이다. --envs 는 낮 안에서의 변화(맑음, 흐림, 순광, 역광, 옅은 하늘, 먹구름)를 돌고,
+--scope-check 의 환경(기본: night)은 '범위를 벗어났을 때 경고가 뜨는지'만 보려고 마지막에 한 번 돈다.
 
 걸리는 시간은 (조합 수) x (duration + 준비 약 30초) 를 시뮬 속도로 나눈 만큼이다.
 끝나면 runs/sweep_<시각>.csv 에 표가 저장되고, 조합마다의 상세 결과는 runs/ 아래 각 실행 폴더에 남는다.
@@ -79,7 +82,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="평가할 가중치")
     ap.add_argument("--scheme", default="3class", choices=["3class", "2class"], help="모델의 분류 체계")
-    ap.add_argument("--envs", default="day,overcast,dusk,night", help="환경 프리셋 (쉼표 구분). 첫 번째가 기준 환경")
+    ap.add_argument("--envs", default="day,overcast,frontlight,backlight,pale,storm",
+                    help="운용 범위 안의 환경 프리셋 (쉼표 구분). 첫 번째가 기준 환경")
+    ap.add_argument("--scope-check", default="night",
+                    help="운용 범위 밖의 환경 (쉼표 구분, 빈 값이면 생략). 범위를 벗어났을 때 경고가 뜨는지 보려고 "
+                         "첫 시드로 한 번씩만 돈다. 성능 평가 대상이 아니다")
     ap.add_argument("--seeds", default="1", help="표적 배치 시드 (쉼표 구분)")
     ap.add_argument("--targets", type=int, default=8, help="원을 도는 표적 수")
     ap.add_argument("--approach", type=int, default=3, help="카메라로 곧장 다가오는 표적 수 (경보 시간 측정용)")
@@ -94,15 +101,17 @@ def main() -> None:
 
     envs = [e.strip() for e in args.envs.split(",") if e.strip()]
     seeds = [int(s) for s in args.seeds.split(",") if s.strip()]
-    combos = [(env, seed) for env in envs for seed in seeds]
+    outside = [e.strip() for e in args.scope_check.split(",") if e.strip() and e.strip() not in envs]
+    combos = [(env, seed) for env in envs for seed in seeds] + [(env, seeds[0]) for env in outside]
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     baseline = out_dir / f"sweep_{stamp}_baseline.json"
-    print(f"조합 {len(combos)}개를 차례로 실행합니다: 환경 {envs} x 시드 {seeds}  (조합당 {args.duration:.0f}초)\n")
+    print(f"조합 {len(combos)}개를 차례로 실행합니다: 환경 {envs} x 시드 {seeds}"
+          + (f" + 범위 밖 확인 {outside}" if outside else "") + f"  (조합당 {args.duration:.0f}초)\n")
 
     results, sim, reference_runs, logs = [], None, [], []
-    baseline_done = args.no_drift or len(envs) < 2
+    baseline_done = args.no_drift or len(envs) + len(outside) < 2
 
     def make_baseline() -> None:
         """첫 환경의 실행을 모두 모아(시드마다 표적 배치가 다르다) 환경 변화 감지의 기준을 만든다.
@@ -165,7 +174,7 @@ def main() -> None:
                 print("  탐지 실패: " + " / ".join(tail))
                 results.append({"env": env, "seed": seed, "error": "탐지 실패"})
                 continue
-            row = {"env": env, "seed": seed, "run": new[-1].name}
+            row = {"env": env, "seed": seed, "run": new[-1].name, "scope": "out" if env in outside else "in"}
             try:
                 row.update(summarize(new[-1]))
             except SystemExit as exc:
@@ -192,17 +201,20 @@ def main() -> None:
         if "error" in r:
             print(f"  {r['env']:<10} {r['seed']:>4}  {r['error']}")
             continue
-        line = f"  {r['env']:<10} {r['seed']:>4} {fmt(r.get('recall')):>7} "
+        name = r["env"] + ("*" if r.get("scope") == "out" else "")
+        line = f"  {name:<10} {r['seed']:>4} {fmt(r.get('recall')):>7} "
         line += " ".join(f"{fmt(r.get(f'recall_{k}')):>9}" for k in kinds)
         line += " " + " ".join(f"{fmt(r.get(f'limit_{k}'), 'm'):>12}" for k in kinds)
         line += f" {r.get('fp', '-'):>6} {fmt(r.get('env_flagged')):>9}"
         print(line)
+    if any(r.get("scope") == "out" for r in results):
+        print("\n  * 표시는 운용 범위(낮) 밖의 환경이다. 성능을 평가하려는 것이 아니라, 범위를 벗어났을 때 환경 경고가 뜨는지 본다")
     print("\n  한계      = 탐지율이 50% 이상인 가장 먼 거리")
     print("  환경 경고 = 판정한 구간 중 주의·경고가 뜬 비율 (기준으로 삼은 첫 환경은 '-'). "
           "탐지율이 떨어진 환경에서 이 값이 높으면 경고가 제 역할을 한 것이다")
 
     table = out_dir / f"sweep_{stamp}.csv"
-    fields = sorted({k for r in results for k in r}, key=lambda k: (k not in ("env", "seed", "run"), k))
+    fields = sorted({k for r in results for k in r}, key=lambda k: (k not in ("env", "seed", "scope", "run"), k))
     with table.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.DictWriter(f, fieldnames=fields)
         writer.writeheader()

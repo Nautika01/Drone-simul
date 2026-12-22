@@ -423,11 +423,20 @@ SEED=3 VEHICLES=6 PEOPLE=3 BUILDINGS=8 ENV=overcast bash scripts/run_sim.sh
 | `default` | PX4 기본 그대로 (회색 지면, 밝은 조명). `ENV` 를 주지 않으면 이것 |
 | `day` | 맑은 낮, 구름 낀 하늘, 풀색 지면 |
 | `overcast` | 흐림. 그림자 없음, 균일한 회색 하늘 |
-| `dusk` | 해질녘. 낮은 주황빛 해, 긴 그림자 |
-| `night` | 밤. 아주 어두움 |
+| `frontlight` | 순광. 해가 카메라 뒤에 있어 물체의 보이는 면이 밝다 |
+| `backlight` | 역광. 해가 카메라 앞에 있어 물체가 어두운 실루엣으로 보인다 |
+| `pale` | 옅고 밝은 하늘. 배경이 거의 흰색 |
+| `storm` | 먹구름 낀 어두운 낮. 어두운 회색 하늘이라 어두운 물체와의 대비가 낮다 |
+| `dusk` | 해질녘. 낮은 주황빛 해, 긴 그림자 (운용 범위 밖) |
+| `night` | 밤. 아주 어두움 (운용 범위 밖) |
 | `desert` / `snow` / `sea` | 낮 조명에 지면 색만 모래 / 눈 / 물색 |
 
 프리셋 값은 `config/environments.json` 에 있고, 항목을 추가하면 바로 쓸 수 있다.
+
+**운용 범위는 낮이다.** 일반(가시광) 카메라로는 밤에 비행체를 거의 잡을 수 없고, 밤에는 열화상·레이더·음향처럼
+빛에 의존하지 않는 센서가 필요하다. 그래서 성능 평가는 낮 안에서의 변화(맑음, 흐림, 순광, 역광, 옅은 하늘, 먹구름)로 하고,
+밤은 "운용 범위를 벗어났을 때 시스템이 스스로 알리는가"를 확인하는 용도로만 쓴다.
+안개와 비는 Gazebo 에서 표현하지 못해 넣지 않았다 (`pale`, `storm` 은 하늘 밝기만 바꾼다. 거리에 따라 흐려지는 효과는 없다).
 
 무작위 배치(`SEED`)는 기준 배치(`config/objects.json`)의 모델을 재료로 쓴다. 차량·사람은 드론이 도는 원 안쪽에,
 나무와 상자 모양 건물은 바깥 원보다 더 바깥에 놓아서 자동 비행 경로와 부딪히지 않는다. 만든 배치는 `config/layout_seed<숫자>.json` 에 남는다.
@@ -481,9 +490,11 @@ python3 src/range_report.py            # 가장 최근 실행
 탐지 중에 터미널에 나오는 인식률은 12픽셀 미만으로 보인 물체를 빼고 계산하므로 두 숫자는 다르다.
 
 ```bash
-python3 scripts/sweep.py --model models/aircraft_2class/weights/best.pt --scheme 2class \
-    --envs day,overcast,dusk,night --seeds 1,2 --targets 8 --duration 90
+python3 scripts/sweep.py --model models/aircraft_2class/weights/best.pt --scheme 2class --seeds 1,2 --targets 8 --duration 90
 ```
+
+기본으로 낮 안의 여섯 조건(`day,overcast,frontlight,backlight,pale,storm`)을 시드마다 돌고, 마지막에 범위 밖인 `night` 를
+한 번 돈다 (표에 `*` 로 표시). 환경은 `--envs`, 범위 밖 확인은 `--scope-check` 로 바꾼다 (빈 값이면 생략).
 
 조합마다 시뮬을 켜고 끄는 것까지 알아서 하므로 탭 하나에서 실행하고 자리를 비워도 된다 (가상환경을 켠 탭에서 실행).
 Gazebo 창 없이 돌리는데, 그 방식이 PC 에서 안 되면 `--gui` 를 붙인다. 결과 표는 `runs/sweep_<시각>.csv` 에 저장된다.

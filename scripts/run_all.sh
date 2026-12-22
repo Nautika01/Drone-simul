@@ -2,7 +2,7 @@
 # 밀린 작업을 차례로 실행하고 결과를 Windows 쪽 공유 폴더로 복사한다. 돌려 두고 자리를 비워도 된다.
 #   1) 학습한 모델을 시험용 이미지로 채점
 #   2) 지금까지의 시뮬 실행 기록을 공유 폴더로 복사 (환경 변화 감지 검증용)
-#   3) 하늘 감시 월드를 여러 환경으로 돌려 표로 정리 (가장 오래 걸린다)
+#   3) 하늘 감시 월드를 낮 시간대의 여러 조건으로 돌려 표로 정리 (가장 오래 걸린다. 조합 13개)
 #   4) 결과와 기록을 공유 폴더로 복사
 # 한 단계가 실패해도 다음 단계로 넘어간다. 전체 기록은 공유 폴더의 results/run_all.log 에 남는다.
 #
@@ -95,11 +95,13 @@ else
     echo "       기록: $OUT/sweep_probe_headless.txt, $OUT/sweep_probe_gui.txt"
     tail -5 "$OUT/sweep_probe_headless.txt"
   else
-    python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" --envs "${ENVS:-day,overcast,dusk,night}" \
+    # 운용 범위는 낮: 낮 안에서의 변화를 돌고, 밤은 '범위 밖 경고가 뜨는지' 확인용으로 한 번만 돈다
+    python3 scripts/sweep.py --model "$MODEL" --scheme "$SCHEME" \
+      --envs "${ENVS:-day,overcast,frontlight,backlight,pale,storm}" --scope-check "${SCOPE_CHECK-night}" \
       --seeds "${SEEDS:-1,2}" --targets "${TARGETS:-8}" --approach "${APPROACH:-3}" --duration "${DURATION:-90}" \
       ${SKY_CONFIG:+--config "$SKY_CONFIG"} "${GUI_FLAG[@]}" 2>&1 | tee "$OUT/sweep.txt" || echo "[실패] 일괄 실험"
   fi
-  for d in $(ls -d runs/*/ 2>/dev/null | tail -12); do
+  for d in $(ls -d runs/*/ 2>/dev/null | tail -16); do
     [ -f "$d/objects.json" ] && python3 src/range_report.py "$d" > "$d/range_report.txt" 2>/dev/null
   done
 fi
