@@ -131,6 +131,13 @@ async def fly(args, waypoints: list[dict], stop: asyncio.Event) -> None:
                 break
             await asyncio.sleep(0.2)
         note = "" if arrived else "  (시간 안에 도착하지 못해 다음으로 넘어감)"
+        # 카메라가 목표 방향을 볼 때까지 잠깐 기다린다 (최대 6초)
+        settle_until = time.monotonic() + 6.0
+        while time.monotonic() < settle_until and not stop.is_set():
+            heading = await first(drone.telemetry.heading(), 10, "기수 방향")
+            if abs((heading.heading_deg - p["yaw"] + 180) % 360 - 180) < 8:
+                break
+            await asyncio.sleep(0.2)
         try:
             await asyncio.wait_for(stop.wait(), p["hold"])
         except asyncio.TimeoutError:

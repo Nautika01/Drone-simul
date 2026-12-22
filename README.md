@@ -1,8 +1,8 @@
 # Drone-simul
 
 드론 시뮬레이션에서 카메라 영상을 받아 객체 탐지를 돌려보는 최소 구성.
-최종 목표는 탐지 결과를 분석해 오탐/미탐과 검토 필요 이벤트를 담당자에게 전달하는 시스템이고,
-이 저장소는 그 첫 단계인 "시뮬이 어떻게 굴러가는지 확인"까지를 다룬다.
+시뮬레이션으로 탐지 모델을 학습·평가하고, 오탐/미탐과 검토 필요 이벤트를 담당자에게 전달하는 흐름을
+처음부터 끝까지 한 번 돌려보는 것이 목표다.
 
 ```
 [Windows]                         [WSL2 Ubuntu]
@@ -11,7 +11,8 @@ QGroundControl  <-- MAVLink -->   PX4 SITL (가상 비행 컨트롤러)
                                   Gazebo (물리 + 카메라 렌더링)
                                         | 카메라 영상 (gz-transport)
                                   src/view_camera.py  영상 확인
-                                  src/detect.py       YOLO 탐지 + 추적 + 이벤트 기록
+                                  src/detect.py       YOLO 탐지 + 추적 + 정답 채점
+                                  app/review.py       담당자 검토 화면
 ```
 
 - **PX4 SITL**: 실제 드론에 들어가는 비행 제어 소프트웨어를 PC에서 그대로 실행한 것
@@ -19,6 +20,24 @@ QGroundControl  <-- MAVLink -->   PX4 SITL (가상 비행 컨트롤러)
 - **QGC**: 가상 드론에 이륙/미션 명령을 보내는 관제 화면. 실제 드론일 때와 사용법이 같다
 
 > 2026-12 기준 PX4 `main` 브랜치와 공식 문서를 보고 작성했다. PX4 버전에 따라 세부가 다를 수 있다.
+
+## 매번 실행하는 순서 (설치가 끝난 뒤)
+
+우분투 탭 두 개를 쓴다.
+
+```bash
+# 탭 1 (시뮬 탭): 시뮬레이션. 켜둔 채로 둔다
+cd ~/Drone-simul && git pull && bash scripts/run_sim.sh
+
+# 탭 2 (탐지 탭): 자동 비행 + 탐지 + 채점. 약 4분 뒤 스스로 끝난다
+cd ~/Drone-simul && source .venv/bin/activate
+python3 src/detect.py --fly
+
+python3 src/analyze.py        # 기준값별 분석
+bash scripts/review.sh        # 담당자 검토 화면 (브라우저에서 http://localhost:8501)
+```
+
+저장소를 새로 받은 뒤(`git pull`)에는 탭 2에서 `pip install -r requirements.txt` 를 한 번 실행한다.
 
 ## 0. 준비물 (Windows)
 
@@ -178,6 +197,76 @@ python3 src/analyze.py            # 가장 최근 실행 결과
 정답 센서 때문에 시뮬이 느려지거나 문제가 생기면 `GT=0 bash scripts/run_sim.sh` 로 끄고 실행한다
 (PX4 의 카메라 모델 파일을 수정하는 방식이며, `GT=0` 으로 실행하면 원래대로 되돌린다).
 
+## 8. 자동 비행
+
+지도를 찍어가며 날리는 대신, 정해진 경로를 자동으로 돈다. 매번 같은 경로라서 모델이나 기준값을 바꿨을 때
+전후를 공정하게 비교할 수 있다. QGC 는 없어도 되고, 켜 두면 지도에서 비행을 볼 수 있다.
+
+```bash
+python3 src/detect.py --fly                # 비행을 함께 시작하고, 착륙하면 탐지도 끝난다
+python3 scripts/fly_route.py               # 비행만
+python3 scripts/fly_route.py --dry-run     # 날지 않고 경유 지점만 출력
+```
+
+기본 경로(`config/route.json`)는 물체들의 중심을 바라보면서 반경 14m·고도 6m 로 한 바퀴,
+반경 32m·고도 15m 로 한 바퀴 돈 뒤 출발점에 착륙한다. 약 4분 걸린다.
+드론 카메라는 앞을 보기 때문에 물체 위를 지나가는 대신 둘레를 돌며 안쪽을 보게 했다.
+비행 중 탐지 창을 `q` 로 닫거나 `Ctrl+C` 를 누르면 드론은 출발점으로 복귀한다.
+
+물체 배치(`config/objects.json`)를 바꾸면 경로가 물체나 나무에 닿지 않는지 `--dry-run` 으로 확인한다.
+
+## 9. 시뮬 데이터로 모델 학습
+
+정답 센서가 주는 박스를 그대로 학습 라벨로 쓴다. 사람이 라벨을 그릴 필요가 없다.
+
+```bash
+# 1) 데이터 모으기 (비행하면서 0.5초마다 한 장)
+python3 src/detect.py --fly --save-dataset sim --label 기본모델
+
+# 2) 학습. 끝나면 models/sim/weights/best.pt 가 생긴다
+python3 src/train.py --data sim
+
+# 3) 학습한 모델로 같은 경로를 다시 평가
+python3 src/detect.py --model models/sim/weights/best.pt --fly --label 학습후
+
+# 4) 전후 비교
+python3 src/analyze.py --last 2
+```
+
+데이터는 `datasets/sim/` 에 쌓이고, 여러 번 비행하면 계속 추가된다.
+검증용(val) 데이터는 시간을 10초 단위로 끊어 5구간 중 1구간을 통째로 떼어 만든다
+(연속 프레임은 서로 거의 같아서 프레임 단위로 섞으면 점수가 부풀려진다).
+
+**학습한 장면에서 평가하면 점수가 실제보다 좋게 나온다.** 같은 물체와 배경을 외운 결과이기 때문이다.
+학습에 쓰지 않은 배치에서 평가해야 한다. 탭 1(시뮬 탭)에서:
+
+```bash
+OBJECTS=config/objects_b.json bash scripts/run_sim.sh
+```
+
+그 상태에서 기본 모델과 학습한 모델을 각각 `--fly` 로 돌려 비교한다.
+다만 `objects_b.json` 도 같은 차량·사람 모델을 위치와 방향만 바꿔 놓은 것이라, 처음 보는 종류의 물체에 대한
+성능까지 말해 주지는 않는다. 시뮬 영상으로 학습한 모델이 실제 영상에서도 잘 된다는 보장도 없다.
+
+## 10. 담당자 검토 화면
+
+```bash
+bash scripts/review.sh
+```
+
+브라우저에서 `http://localhost:8501` 을 연다 (Windows 브라우저에서 그대로 열린다). 종료는 `Ctrl+C`.
+
+| 탭 | 내용 |
+|---|---|
+| 검토 대기 | 검토 필요 이벤트를 한 건씩 보여준다. 이미지, 검토가 필요한 이유, 신뢰도를 보고 정탐/오탐/판단 불가를 누른다 |
+| 검토 완료 | 판정 기록. 시뮬레이션에서는 정답과 일치했는지도 보여준다 |
+| 미탐 장면 | 화면에 보였는데 모델이 놓친 물체 |
+| 오탐 장면 | 대응하는 실제 물체가 없는 탐지 |
+| 확정 이벤트 | 검토 없이 확정된 이벤트 |
+| 요약 | 물체별 탐지율, 오탐 건수, 신뢰도 기준에 따른 정밀도·재현율 |
+
+판정은 `runs/<실행>/reviews.jsonl` 에 한 줄씩 쌓인다. 왼쪽에서 다른 실행을 골라 볼 수 있다.
+
 ## 문제 해결
 
 | 증상 | 확인할 것 |
@@ -192,25 +281,32 @@ python3 src/analyze.py            # 가장 최근 실행 결과
 ## 구성
 
 ```
-config/objects.json    테스트 월드의 물체 배치와 정답 라벨
+config/objects.json    테스트 월드의 물체 배치와 정답 라벨 (학습용)
+config/objects_b.json  평가용 배치 (학습에 쓰지 않는 장면)
+config/route.json      자동 비행 경로
 scripts/setup_px4.sh   PX4 + Gazebo + 파이썬 환경 설치 (1회)
 scripts/run_sim.sh     시뮬레이션 실행
 scripts/make_world.py  기본 월드에 탐지 대상 물체를 추가한 테스트 월드 생성
 scripts/gt_sensor.py   드론 카메라에 정답 센서 추가/제거
+scripts/fly_route.py   정해진 경로 자동 비행
+scripts/review.sh      담당자 검토 화면 실행
 src/gz_camera.py       Gazebo 카메라 영상·정답 박스 수신 헬퍼
 src/view_camera.py     영상 확인/저장
 src/detect.py          YOLO 탐지 + 추적 + 이벤트 기록 + 정답 채점
 src/events.py          추적 결과를 물체 단위 이벤트로 묶고 판정하는 규칙
 src/truth.py           탐지와 정답을 짝지어 정탐/미탐/오탐으로 나누는 채점
-src/analyze.py         신뢰도 기준별 정밀도·재현율 분석
+src/dataset.py         정답 박스를 학습 데이터(YOLO 형식)로 저장
+src/train.py           시뮬 데이터로 탐지 모델 파인튜닝
+src/analyze.py         신뢰도 기준별 정밀도·재현율 분석, 실행 간 비교
+app/review.py          담당자 검토 화면
 ```
 
 ## 다음 단계
 
-1. QGC로 정찰 미션을 짜서 날리며 다양한 거리·고도·각도의 채점 데이터 수집
-2. 정답 박스를 학습 라벨로 저장해 시뮬 데이터로 탐지 모델 파인튜닝
-3. 파인튜닝 전후를 같은 비행 경로에서 비교
-4. 검토 이벤트와 미탐·오탐 장면을 담당자에게 보여주는 화면과 판정 기록
+1. 처음 보는 종류의 물체로 평가 (다른 차량·사람 모델을 `config/` 에 추가)
+2. 조명·날씨·배경을 바꿔가며 학습 데이터를 다양하게 만들기
+3. 담당자 판정(`reviews.jsonl`)을 다음 학습에 반영하는 흐름
+4. 검토 필요 이벤트가 생기면 담당자에게 알림 보내기 (메신저, 메일 등)
 
 ## 참고 문서
 

@@ -9,6 +9,8 @@
 사용 예:
   python3 src/analyze.py                      # 가장 최근 실행 결과
   python3 src/analyze.py runs/20261222_112226
+  python3 src/analyze.py --last 2             # 최근 두 번의 실행 비교 (예: 학습 전/후)
+  python3 src/analyze.py runs/A runs/B        # 지정한 실행끼리 비교
 """
 
 from __future__ import annotations
@@ -43,20 +45,28 @@ def table(rows: list[dict], thresholds: list[float]) -> list[dict]:
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("run_dir", nargs="?", help="결과 폴더 (생략하면 runs/ 에서 가장 최근 것)")
-    ap.add_argument("--runs", default="runs")
-    args = ap.parse_args()
+def summarize(run_dir: Path) -> dict:
+    """실행 하나를 비교표 한 줄로 요약한다."""
+    rows = load(run_dir)
+    visible, detected = Counter(), Counter()
+    for r in rows:
+        for e in r["tp"]:
+            visible[e["name"]] += 1
+            detected[e["name"]] += 1
+        for e in r["fn"]:
+            visible[e["name"]] += 1
+    meta_path = run_dir / "meta.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+    thresholds = [round(0.25 + 0.05 * i, 2) for i in range(14)]
+    best = max(table(rows, thresholds), key=lambda r: r["f1"])
+    tp_all, fn_all = sum(detected.values()), sum(visible.values()) - sum(detected.values())
+    return {"run": run_dir.name, "label": meta.get("label") or Path(str(meta.get("model", "?"))).name,
+            "frames": len(rows), "visible": visible, "detected": detected,
+            "recall": tp_all / (tp_all + fn_all) if tp_all + fn_all else 0.0,
+            "fp": sum(len(r["fp"]) for r in rows), "best": best}
 
-    if args.run_dir:
-        run_dir = Path(args.run_dir)
-    else:
-        candidates = sorted(p for p in Path(args.runs).glob("*") if (p / "truth.jsonl").is_file())
-        if not candidates:
-            raise SystemExit(f"{args.runs}/ 아래에 결과가 없습니다.")
-        run_dir = candidates[-1]
 
+def detail(run_dir: Path) -> None:
     rows = load(run_dir)
     print(f"분석 대상: {run_dir}  (채점한 프레임 {len(rows)}개)\n")
 
@@ -86,6 +96,43 @@ def main() -> None:
               f"{r['precision']:>9.0%} {r['recall']:>9.0%} {r['f1']:>7.2f}{mark}")
     print("\n미탐이 더 위험한 임무라면 재현율이 높은(기준이 낮은) 쪽을, "
           "오경보를 줄여야 한다면 정밀도가 높은 쪽을 고른다.")
+
+
+def compare(run_dirs: list[Path]) -> None:
+    items = [summarize(d) for d in run_dirs]
+    names = sorted({n for it in items for n in it["visible"]})
+    print("실행 비교 (같은 비행 경로로 돌린 결과끼리 비교해야 공정하다)\n")
+    for it in items:
+        print(f"[{it['run']}] {it['label']}  - 채점 프레임 {it['frames']}개")
+        for n in names:
+            vis, det = it["visible"][n], it["detected"][n]
+            rate = f"{det / vis:>4.0%}  ({det}/{vis})" if vis else "   -  (화면에 안 보임)"
+            print(f"    {n:<16} 탐지율 {rate}")
+        b = it["best"]
+        print(f"    전체 재현율 {it['recall']:.0%}, 오탐 {it['fp']}건, "
+              f"F1 최고 {b['f1']:.2f} (기준 {b['threshold']:.2f}: 정밀도 {b['precision']:.0%}, 재현율 {b['recall']:.0%})\n")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("run_dirs", nargs="*", help="결과 폴더. 생략하면 가장 최근 것, 둘 이상이면 비교")
+    ap.add_argument("--last", type=int, help="최근 N개 실행을 비교")
+    ap.add_argument("--runs", default="runs")
+    args = ap.parse_args()
+
+    if args.run_dirs:
+        run_dirs = [Path(d) for d in args.run_dirs]
+    else:
+        candidates = sorted(p for p in Path(args.runs).glob("*")
+                            if (p / "truth.jsonl").is_file() and (p / "truth.jsonl").stat().st_size > 0)
+        if not candidates:
+            raise SystemExit(f"{args.runs}/ 아래에 채점 기록이 있는 결과가 없습니다.")
+        run_dirs = candidates[-(args.last or 1):]
+
+    if len(run_dirs) == 1:
+        detail(run_dirs[0])
+    else:
+        compare(run_dirs)
 
 
 if __name__ == "__main__":
