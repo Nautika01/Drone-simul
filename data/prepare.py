@@ -37,6 +37,7 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = Path(__file__).resolve().parent / "sources.json"
+EXCLUDE = Path(__file__).resolve().parent / "exclude.csv"
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SPLIT_ALIASES = {"train": "train", "valid": "val", "val": "val", "test": "test"}
 VIDEO_PATTERN = re.compile(r"^(?P<video>.+?)[_.-](?:mp4|mov|avi|mkv|webm|m4v)[-_]?(?P<frame>\d+)", re.I)
@@ -45,7 +46,8 @@ REASON_KO = {"label_file_missing": "라벨 파일 없음", "only_unmapped_classe
              "contains_unmapped_class": "대응 안 되는 클래스가 섞여 있음", "exact_duplicate": "완전히 같은 파일",
              "near_duplicate": "거의 같은 이미지", "flipped_duplicate": "뒤집거나 돌린 같은 이미지",
              "video_frame_thinned": "영상 프레임 솎아냄", "same_name_copy": "원본 이름이 같은 사본",
-             "stock_watermark": "스톡 사진 워터마크",
+             "stock_watermark": "스톡 사진 워터마크", "unlabeled_aircraft": "라벨 없는 유인 항공기",
+             "manual_exclude": "사람이 확인한 라벨 오류",
              "only_tiny_boxes": "너무 작은 박스만 있음"}
 
 
@@ -394,6 +396,40 @@ def drop_stock_images(items: list[dict], infos: dict) -> None:
             it["status"], it["reason"] = "drop", "stock_watermark"
 
 
+def drop_unlabeled_aircraft(items: list[dict], infos: dict) -> None:
+    """라벨이 빈 '배경'이 실제로는 유인 항공기 사진인 출처를 정리한다.
+
+    멀리서는 고정익 드론과 모양이 비슷해서, 배경으로 가르치면 진짜 드론까지 놓치게 된다.
+    설정에서 drop_empty 는 라벨이 빈 이미지를 모두, drop_names 는 이름이 그렇게 시작하는 이미지를 뺀다.
+    """
+    for it in items:
+        info = infos[it["source"]]
+        named = any(it["stem"].lower().startswith(p.lower()) for p in info.get("drop_names") or [])
+        if it["status"] == "keep" and (named or (info.get("drop_empty") and not it["raw_boxes"])):
+            it["status"], it["reason"] = "drop", "unlabeled_aircraft"
+
+
+def load_exclusions(path: Path) -> set[tuple[str, str]]:
+    """사람이 보고 빼기로 한 이미지 목록 (source, original_file). 파일이 없으면 빈 목록."""
+    if not path.is_file():
+        return set()
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return {(row["source"], row["original_file"]) for row in csv.DictReader(f)}
+
+
+def drop_excluded(items: list[dict], excluded: set[tuple[str, str]]) -> int:
+    """제외 목록의 이미지를 뺀다. 중복 제거 뒤에 불러야 한다: 먼저 빼면 같은 오류가 있는 사본이 대신 남는다.
+
+    목록에는 있는데 남은 이미지 중에 없는 것의 수를 돌려준다 (정제 규칙이 바뀌어 다른 사본이 남았을 수 있다).
+    """
+    found = 0
+    for it in items:
+        if it["status"] == "keep" and (it["source"], it["path"].name) in excluded:
+            it["status"], it["reason"] = "drop", "manual_exclude"
+            found += 1
+    return len(excluded) - found
+
+
 class UnionFind:
     def __init__(self, n: int):
         self.parent = list(range(n))
@@ -733,8 +769,8 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
 
     lines += ["## 3. 단계별 장수", "",
               "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 뒤집기·회전 사본 | 이름 같은 사본 | 영상 솎아냄 | "
-              "작은 박스뿐 | 워터마크 | 남은 장수 |",
-              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+              "작은 박스뿐 | 워터마크 | 라벨 없는 항공기 | 사람이 제외 | 남은 장수 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     warnings = []
     for key, info in infos.items():
         mine = [it for it in items if it["source"] == key]
@@ -746,6 +782,7 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
         lines.append(f"| {info['title']} | {total} | {fmt} | {cls_drop} | {reasons['exact_duplicate']} | "
                      f"{reasons['near_duplicate']} | {reasons['flipped_duplicate']} | {reasons['same_name_copy']} | "
                      f"{reasons['video_frame_thinned']} | {reasons['only_tiny_boxes']} | {reasons['stock_watermark']} | "
+                     f"{reasons['unlabeled_aircraft']} | {reasons['manual_exclude']} | "
                      f"**{remain}** |")
         if total and remain / total < 0.5 and reasons:
             top, n = reasons.most_common(1)[0]
@@ -875,11 +912,18 @@ def run(args) -> dict:
     tiny_removed = drop_tiny_boxes(items, args.min_box)
     if not getattr(args, "keep_stock", False):
         drop_stock_images(items, infos)
+    drop_unlabeled_aircraft(items, infos)
 
     print("3/6 중복 제거")
     orientation = not getattr(args, "keep_flips", False)
     dedup_info = deduplicate(items, infos, args.near_dup, args.max_per_video, args.scene, args.max_scene,
                              orientation=orientation)
+
+    excluded = load_exclusions(Path(getattr(args, "exclude", None) or EXCLUDE))
+    excluded = {key for key in excluded if key[0] in infos}
+    stale = drop_excluded(items, excluded)
+    if stale:
+        print(f"  [주의] 제외 목록 {len(excluded)}장 중 {stale}장은 남은 이미지에 없습니다 (이미 다른 이유로 빠졌거나 다른 사본이 남음)")
 
     print("4/6 분할")
     assign_splits(items, infos, args.val, args.test)
@@ -944,6 +988,7 @@ def main() -> None:
                     help="분류 체계. 3class=고정익/멀티콥터/VTOL, 2class=고정익형(VTOL 포함)/멀티콥터")
     ap.add_argument("--keep-flips", action="store_true",
                     help="뒤집거나 90도 돌린 사본을 중복으로 보지 않는다 (기본은 중복으로 보고 하나만 남김)")
+    ap.add_argument("--exclude", default=str(EXCLUDE), help="사람이 확인해서 빼기로 한 이미지 목록 (csv)")
     ap.add_argument("--keep-stock", action="store_true",
                     help="스톡 사진 워터마크가 있는 이미지를 빼지 않는다 (빼기 전후를 비교할 때)")
     ap.add_argument("--raw", default=str(REPO / "datasets" / "raw"), help="zip 을 풀어 둘 폴더")

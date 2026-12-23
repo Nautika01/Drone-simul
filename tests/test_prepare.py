@@ -84,7 +84,6 @@ class PrepareEndToEnd(unittest.TestCase):
         add(main, "train", "polygon_jpg.rf.eeee", picture(102), "2 0.2 0.2 0.6 0.2 0.6 0.5 0.2 0.5\n")  # 다각형
         add(main, "train", "no_label_jpg.rf.ffff", picture(103), None)                        # 라벨 파일 없음
         add(main, "train", "tiny_jpg.rf.1111", picture(104), "0 0.5 0.5 0.004 0.004\n")       # 너무 작은 박스
-        add(main, "train", "background_jpg.rf.2222", picture(105), "")                        # 배경(빈 라벨)
         (main / "train" / "images" / "broken_jpg.rf.3333.jpg").write_bytes(b"not an image")   # 깨진 파일
         (main / "train" / "labels" / "broken_jpg.rf.3333.txt").write_text("0 " + BOX)
         with zipfile.ZipFile(zips / "Drone.v1i.yolov8.zip", "w") as zf:                        # zip 으로 넣는다
@@ -101,6 +100,8 @@ class PrepareEndToEnd(unittest.TestCase):
         shutil.copy2(main / "valid" / "images" / "img001_jpg.rf.00000001.jpg",
                      fpv / "train" / "images" / "stolen_jpg.rf.9999.jpg")                     # 다른 출처와 중복
         (fpv / "train" / "labels" / "stolen_jpg.rf.9999.txt").write_text("0 " + BOX)
+
+        add(fpv, "train", "background_jpg.rf.2222", picture(105), "")                         # 배경(빈 라벨)
 
         # --- Letspro: 외부 시험용. Single-Rotor 는 버리는 클래스
         lets = zips / "letspro_unzipped"
@@ -411,11 +412,45 @@ class LeaksAndWatermarks(unittest.TestCase):
             self.assertTrue(all(r["original_file"].startswith("stock") for r in rows if r["status"] == "drop"))
             self.assertEqual(self.run_on(tmp, keep_stock=True)[0]["kept"], 11)
 
+    def test_unlabeled_aircraft_are_not_used_as_background(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main, fpv = tmp / "zips" / "main", tmp / "zips" / "fpv"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            data_yaml(fpv, "fpv-drone-dataset", ["Drone"])
+            add(main, "train", "drone_jpg.rf.0", picture(1500), "0 " + BOX)
+            add(main, "train", "airliner_jpg.rf.1", picture(1501), "")
+            add(fpv, "train", "ground_jpg.rf.0", picture(1502), "")                # 진짜 배경은 남긴다
+            add(fpv, "train", "plane-video_001_jpg.rf.1", picture(1503), "")
+            summary, rows = self.run_on(tmp)
+            self.assertEqual(summary["dropped"], {"unlabeled_aircraft": 2})
+            self.assertEqual({r["original_file"][:5] for r in rows if r["status"] == "keep"}, {"drone", "groun"})
+
+    def test_excluded_image_is_not_replaced_by_its_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main = tmp / "zips" / "main"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            add(main, "train", "bad_jpg.rf.0", picture(1600), "0 " + BOX)
+            add(main, "train", "small_jpg.rf.1", cv2.resize(picture(1600), (320, 240)), "0 " + BOX)
+            add(main, "train", "good_jpg.rf.2", picture(1601), "0 " + BOX)
+            listing = tmp / "exclude.csv"
+            listing.write_text("source,original_file,reason\ndrone-tbxzo,bad_jpg.rf.0.jpg,클래스 오류\n", encoding="utf-8")
+            summary, rows = self.run_on(tmp, exclude=str(listing))
+            self.assertEqual([r["original_file"] for r in rows if r["status"] == "keep"], ["good_jpg.rf.2.jpg"])
+            self.assertEqual(summary["dropped"], {"near_duplicate": 1, "manual_exclude": 1})
+
+    def test_shipped_exclusion_list_is_valid(self):
+        sources = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))["sources"]
+        listed = prepare.load_exclusions(prepare.EXCLUDE)
+        self.assertEqual(len(listed), 31)
+        self.assertTrue(all(sources[s]["role"] == "train" for s, _ in listed))
+
     def test_external_test_source_is_left_alone(self):
         sources = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))["sources"]
         for key, spec in sources.items():
             if spec["role"] == "test":                             # 예전 점수와 계속 비교할 수 있어야 한다
-                self.assertFalse(spec.get("drop_stock_bar") or spec.get("same_name_is_copy"), key)
+                self.assertFalse(spec.get("drop_stock_bar") or spec.get("drop_empty") or spec.get("same_name_is_copy"), key)
 
 
 class PrepareUnits(unittest.TestCase):
