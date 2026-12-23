@@ -1,0 +1,28 @@
+{
+  "collected": 64306,
+  "images": {
+    "train": 17684,
+    "val": 2782,
+    "test": 3195
+  },
+  "boxes": {
+    "train": {
+      "fixed_wing": 5618,
+      "multirotor": 8971,
+      "bird": 7154,
+      "manned_aircraft": 1857
+    },
+    "val": {
+      "fixed_wing": 1440,
+      "multirotor": 742,
+      "bird": 952,
+      "manned_aircraft": 310
+    },
+    "test": {
+      "fixed_wing": 979,
+      "multirotor": 1740,
+      "bird": 1050,
+      "manned_aircraft": 301
+    }
+  }
+}

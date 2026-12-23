@@ -299,10 +299,14 @@ Roboflow 에서 받은 YOLOv8 형식 zip 여러 개를 점검하고 하나의 �
 
 ```bash
 python3 data/prepare.py --zips /mnt/c/Users/<이름>/Downloads/roboflow --scheme 2class   # 고정익형 / 멀티콥터
+python3 data/prepare.py --zips <기존 zip 폴더> <새 zip 폴더> --scheme 4class              # 고정익 드론 / 멀티콥터 / 새 / 유인 항공기
 python3 data/prepare.py --zips /mnt/c/Users/<이름>/Downloads/roboflow                    # 고정익 / 멀티콥터 / VTOL
 ```
 
-**분류 체계는 2종(`--scheme 2class`)부터 쓴다.** 실제로 받아서 확인해 보니 데이터셋마다 VTOL 기준이 달랐다.
+**4종(`--scheme 4class`)** 은 새와 유인 항공기를 더한 것이다. 출처, 규칙, 판단 근거는 `docs/aircraft_4class_v1/` 에 있다.
+새나 비행기가 라벨 없이 찍힌 사진은 `data/exclude_4class.csv` 로 빼며, 4종일 때만 적용된다.
+
+**VTOL 은 따로 나누지 않는다(`2class`, `4class`).** 실제로 받아서 확인해 보니 데이터셋마다 VTOL 기준이 달랐다.
 주력 데이터셋은 하이브리드 VTOL 을 따로 나누지만 DATR 와 Letspro 는 같은 모양의 기체를 고정익에 넣어 두었다.
 3종으로 합치면 같은 모양에 서로 다른 라벨이 붙어 학습도 채점도 어긋난다. 2종은 VTOL 을 고정익형에 합쳐서 이 충돌을 없앤다.
 3종으로 가려면 고정익 사진을 사람이 보고 VTOL 을 골라내는 작업이 먼저 필요하다 (VTOL 로 분류된 사진은 정제 후 81장뿐이었다).
