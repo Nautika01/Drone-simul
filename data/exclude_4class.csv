@@ -1,0 +1,431 @@
+source,original_file,reason,evidence
+airborne-uav-detection,video_15_frame_110-2FPS_jpg.rf.eb9f23a8207c822d7fab5aab9ea7f7b9.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_15_frame_112-2FPS_jpg.rf.559ec21fef4dd35e2565eaa205d06b0d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_15_frame_119-2FPS_jpg.rf.88af6b194b77e511a45695855f2142b0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_15_frame_125-2FPS_jpg.rf.ab3bd8b0704eb816b7c96ae7eb1003b1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_15_frame_132-2FPS_jpg.rf.11290bc9187ff620e5840fefdee7369c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_15_frame_151-2FPS_jpg.rf.284f66b229f7d8df550385550a42345b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_17_frame_773-2FPS_jpg.rf.8ed0fca81b7012a03d03ed79e3e43978.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_17_frame_798-2FPS_jpg.rf.da6bf0504decb93cc2579446a314c285.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_27_frame_18-2FPS_jpg.rf.875ebe8dab402324fd9735092eac9122.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_27_frame_20-2FPS_jpg.rf.609c8c9aed997b33b199cfaf978c3dcc.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_2_frame_194-2FPS_jpg.rf.480d7b0aca2281acc6ef7af6dac1d2af.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_2_frame_198-2FPS_jpg.rf.4c12dcc89b3c2f6724f68eb0d9625711.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_150-2FPS_jpg.rf.aee4b1f9886563a7464a38900ba35dc7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_181-2FPS_jpg.rf.9dbba2d952fd6b0b740a21d3ea819190.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_182-2FPS_jpg.rf.644aead3bda50b722a0353b20852db3a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_183-2FPS_jpg.rf.8808e1f4f78df68306cc2460aa1b00cd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_185-2FPS_jpg.rf.19bd71856519e90a6826a8ae82bed969.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_186-2FPS_jpg.rf.7c7818d632bbd23f9724e8b2c97742d8.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_189-2FPS_jpg.rf.4ba518e706b235865cd40afb93b2397c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_190-2FPS_jpg.rf.5cd9483b596914d6a8693c9c82af2e21.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_28-2FPS_jpg.rf.f295cc5c97916a22f23a562a20fd4062.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_52-2FPS_jpg.rf.d2782fd2a09d17a6e82dec378aa1b5bb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_53-2FPS_jpg.rf.608cfda9f2bc697463208d8937dd8e68.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_54-2FPS_jpg.rf.149a3550ebfc23d5a9aa1e3451e81e03.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_55-2FPS_jpg.rf.9b86d805102fb426babd14aeed915f19.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_56-2FPS_jpg.rf.d762fb869401517ab3a4664150372ad9.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_57-2FPS_jpg.rf.9d13d2ad8c6f69520da2e224f1c61556.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_58-2FPS_jpg.rf.2710358785cadbdbf4ca96114f4b8cb5.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_60-2FPS_jpg.rf.15bff644dc3ea6f3858ffd2a362c0da2.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_61-2FPS_jpg.rf.39986a284ce6f653229ac3e5beb23557.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_62-2FPS_jpg.rf.348be95f835e4a9772da68388a15b819.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_63-2FPS_jpg.rf.62da65ace0bf20cf140be03cd9d1391c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_64-2FPS_jpg.rf.8625972800952c7768a74fae6b55ad7c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_31_frame_65-2FPS_jpg.rf.cb9a9039a4366e43487e2ba538a4d312.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_104-2FPS_jpg.rf.f5a0d1c0bc781528300a6ca9b75a6869.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_105-2FPS_jpg.rf.d59142cb309b4027f27043a789edbbb7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_107-2FPS_jpg.rf.2aeff84b464f3abd7467427cc3294de7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_108-2FPS_jpg.rf.e26274ffe1ebddedf1b912d75cc9d65e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_109-2FPS_jpg.rf.904e37d974159474313bebe32201ab52.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_110-2FPS_jpg.rf.70de4c752743155b741825bd5b68494f.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_111-2FPS_jpg.rf.9163d6d484b7e996e915b2935f83f8ef.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_112-2FPS_jpg.rf.71e30872359bc6296d09b6a72c4cb8b4.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_72-2FPS_jpg.rf.42218f609cd5fa2726e0bd9c3758ec64.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_32_frame_73-2FPS_jpg.rf.4623aa5870dfa38f9392422a21ffe35e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_38_frame_1-2FPS_jpg.rf.0ac5d282baf642d2a040490d45637735.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_100-2FPS_jpg.rf.38781dd44d33c056abcad54751082239.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_101-2FPS_jpg.rf.a57764f8e9c1a5d1d0f5f76dbd2f2bbb.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_102-2FPS_jpg.rf.ad86d9787100f0ca0342634404bed401.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_11-2FPS_jpg.rf.fd528e435e1a26cf88572630edd30d6e.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_12-2FPS_jpg.rf.7149013f906d60696c9a1eb607a57fe8.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_13-2FPS_jpg.rf.6cd28dc23a099bcaba88897aff4f73ae.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_15-2FPS_jpg.rf.1c15c37e965a7bc2efa2515edd3346ac.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_16-2FPS_jpg.rf.2a6293cc1d3a31e214e5c064e237a709.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_17-2FPS_jpg.rf.3935d3779577d964c07b31b52864a626.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_19-2FPS_jpg.rf.78c296e775695b46e97ceba668bb8075.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_20-2FPS_jpg.rf.63b46cd1275922018a611b2ed3839f93.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_21-2FPS_jpg.rf.6b635338a185fac9f521f4e4681e439f.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_22-2FPS_jpg.rf.de1fab37c507872fa16e95a7701ff102.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_23-2FPS_jpg.rf.a69ef8b359a3235508a4ad1230e11b95.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_24-2FPS_jpg.rf.41ef18deda9eab2fa434a3cbc43e3b8b.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_25-2FPS_jpg.rf.a0b4c508d7efbd66d76cafd786772b68.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_27-2FPS_jpg.rf.61db1a26bd1ab021bfe52ed5dc274d41.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_28-2FPS_jpg.rf.4c14777976752f831afaa577e9858e04.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_29-2FPS_jpg.rf.e8d16fba0b2e08fe8d2e1b83f66f488e.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_30-2FPS_jpg.rf.34e13f6671273c77947072ff67205615.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_31-2FPS_jpg.rf.f1de9355ad62a73ab04dd1b96456499f.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_32-2FPS_jpg.rf.598af509cd5981a87a432de7a249f3bc.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_33-2FPS_jpg.rf.fe29f3fa181ffb8a3ce3ad845bbf8c81.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_34-2FPS_jpg.rf.9ce87168f7f5fd4555fba0ff7f6bda88.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_35-2FPS_jpg.rf.61023c396bad52199442755a7705e59f.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_36-2FPS_jpg.rf.faad48cf21a1249671cdcbf4c3dbf61c.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_37-2FPS_jpg.rf.bf2f48d3d3d5b8a9dbe5b45185d71eff.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_38-2FPS_jpg.rf.70f38185ac8162920ed5d9f97dbf7a50.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_39-2FPS_jpg.rf.b9ffc20a3f3b4f163913b179bdee0a30.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_4-2FPS_jpg.rf.4d0af7067655449c5d0926c66b344543.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_40-2FPS_jpg.rf.58ece58b9014f27f084a1f0aeea592d5.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_41-2FPS_jpg.rf.52248d5ed074615d818f248b9fe6cc5a.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_42-2FPS_jpg.rf.853d03dd2273cadfe954609b780d0270.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_43-2FPS_jpg.rf.8ad9aaaa8b0b214ee069f90dba686ea0.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_44-2FPS_jpg.rf.8a14ce5e3711b9c313ad4dfa36f38567.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_45-2FPS_jpg.rf.e01b2cc5bda9c59c5379a2c5bca97dae.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_46-2FPS_jpg.rf.82a09dc755ba2ed6d8ef37732d89b530.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_47-2FPS_jpg.rf.afa10cc2900ecf7e03a4680a64a6ff27.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_48-2FPS_jpg.rf.8180c518fb955f9037ebb42506817cfb.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_51-2FPS_jpg.rf.a5555eb9e3927427c8eac0649aa56c50.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_52-2FPS_jpg.rf.23a5ab4623b8ee223691fb1b4bad48f6.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_53-2FPS_jpg.rf.8a8697b5b194fcb6ad99a201bacb1be3.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_55-2FPS_jpg.rf.45bc1a29f26632c89de3f821d76e7b65.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_56-2FPS_jpg.rf.e6deb8c60b526a5095e691e414ae3738.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_57-2FPS_jpg.rf.a2a8305b387f79defbbc0bedd9109ef0.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_58-2FPS_jpg.rf.96869ebd0078c4f7b502dc6a7bc71b4e.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_59-2FPS_jpg.rf.bd8fb79f114572080c1603f93977563c.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_6-2FPS_jpg.rf.efab37a78183d165d229b9999d23d346.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_60-2FPS_jpg.rf.a8c13f5225ba9e5a4ad0a6a3e1f3e97f.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_61-2FPS_jpg.rf.993577e1bd4c9410bf0362de34633d18.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_62-2FPS_jpg.rf.f634fcbcb3087812393d290acb0b89dd.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_63-2FPS_jpg.rf.7b3e2e4c241f97630d3159de0248cc80.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_64-2FPS_jpg.rf.4f3e0a4fada2009b94846deb38e92151.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_65-2FPS_jpg.rf.5b8c43bed693ed1f827a802ab9525305.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_66-2FPS_jpg.rf.6352e2d7308f6bc77d3b637a6fe56363.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_67-2FPS_jpg.rf.94c34f94b60ff5024bf3293117601cdd.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_68-2FPS_jpg.rf.85e667c824ffd270f129ecba9ad74d31.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_69-2FPS_jpg.rf.33af3743d2084cfb0ed28464030be2ec.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_7-2FPS_jpg.rf.85ecd7dcc6884ea99af90b44527f0f3b.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_71-2FPS_jpg.rf.a2ea03b25fdb213300b91fa0f79227af.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_72-2FPS_jpg.rf.d5252ff1e359cf07b8fbab4370fbce61.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_73-2FPS_jpg.rf.c6382d58d3abc362488f1f5f0a0a2c64.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_74-2FPS_jpg.rf.f3654cc6e26bfd9742023050a275135c.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_75-2FPS_jpg.rf.291394e5f2639c087a1e7d79df94d735.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_76-2FPS_jpg.rf.3c0778ce7fed504d9ee8b38b24b0e38a.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_77-2FPS_jpg.rf.20c0b43f5055dfc3f5e1c00eca343b31.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_79-2FPS_jpg.rf.7a89d3cd3961a994d26e4649c1abccd8.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_8-2FPS_jpg.rf.9ab3d6f04356da00c596a05747cfbb05.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_80-2FPS_jpg.rf.dee1e378c8145da411e010499fa66ae7.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_82-2FPS_jpg.rf.aa03180fa1e979a8663ee459a31fd5f6.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_83-2FPS_jpg.rf.b7073f426af3a3bb5f565e5b256c42b4.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_85-2FPS_jpg.rf.d280d14909f683e22b62018d7e3836bd.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_86-2FPS_jpg.rf.4d396b7ce4cc42dfb008a484bda7f113.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_87-2FPS_jpg.rf.79d7917f1cd9562db3b6c89e5d0186b7.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_88-2FPS_jpg.rf.e8f1ff32c7c0890acf8d86a91126fdae.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_89-2FPS_jpg.rf.4592aeb85ba366c4796f5d067eb049a2.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_9-2FPS_jpg.rf.ab9d6830d7b83d5d7550d8df463d769e.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_90-2FPS_jpg.rf.93cefc3e8c75c004458c962133c6da6a.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_92-2FPS_jpg.rf.3eeccb7147bba9f521b42870311d5276.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_94-2FPS_jpg.rf.8f8fbab27ff4f9891cd99bfb2c3cf845.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_95-2FPS_jpg.rf.547f8866dba5574697a8c80ee189cf30.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_96-2FPS_jpg.rf.f7e4e6497edee9a6f786b7cfebbcac05.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_97-2FPS_jpg.rf.46b74899d667f94ee24556d4834a3d29.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_98-2FPS_jpg.rf.9f87cb01ebc9d1be04bf01d42bdf7704.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_38_frame_99-2FPS_jpg.rf.020ec2f0a20fb7d2504390e8c2cc5cd7.jpg,라벨 없는 새·기체,세워 둔 비행기가 라벨 없이 계속 나오는 영상
+airborne-uav-detection,video_5_frame_321-2FPS_jpg.rf.bc829918757c153f1589606812ed9241.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+airborne-uav-detection,video_62_frame_41-1FPS_jpg.rf.a82395524bda1c2e761552c9770fc650.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,00000105_jpg.rf.049e8d09f1bbc56329c19511a4fd0b1b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,00000493_jpg.rf.42466c1bd2733ca512a133978004c351.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,61_jpeg_jpg.rf.e9ceb89c71f9d2e8ad5a46968ec538f7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_1457_jpg.rf.74757a330f5d2b79cfbe837cd17cd63d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_1920_jpg.rf.8d2daf0a835eacc4b867c9b28faa18c4.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_2361_jpg.rf.2ade7bfa77e7f94d42ec682eb9d6d5cb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_419_jpg.rf.295d9c2b735a0d3f102e754bab8c255d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_538_jpg.rf.243764dc8953df0db134ed6e12c714d1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,BirdsFlying_751_jpg.rf.a249e93016b09d8ab491dbe7c48aa578.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,airplane475_jpg.rf.63f75a996e99c0c86f136204328818f3.jpg,클래스 오류,여객기인데 드론으로 표시됨
+drone-bird-detection-3nl79,airplane691_jpg.rf.e5ce1c2ece135e9a3a8f5a6a42f054ae.jpg,클래스 오류,전투기인데 드론으로 표시됨
+drone-bird-detection-3nl79,b-113-_png_jpg.rf.9274220a1578541920e979f1d5f5106f.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,dr-579-_png_jpg.rf.f856798b7bafb8249f825ef72f2318ad.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-1-_jpg.rf.cfcf17feb6e552b7efa9829f09283e11.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-16-_jpg.rf.22fbc197e8be08a84a05046f93f844c7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-17-_jpg.rf.63ed333a152a6ba1248182fb060dbecb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-2-_jpg.rf.d207a3eb673a372f997acdfcb8fa3efd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-21-_jpg.rf.9056ab29d8bb469fb6f1a390a7d17150.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,nnn-28-_jpg.rf.a5ba67ad130d4095707ebe2600932347.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-11_jpg.rf.bf0a064c9031a5b6696d1f45b9410c9d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-15_jpg.rf.66cdf1bbb22d93bd8c9c6de3a87b171d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-15_jpg.rf.f1ded392fb87f3cbed8045189c7c8e2b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-16_jpg.rf.835f2d41ab0d1de705c08997c4f83e96.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-17_jpg.rf.ba5a3814f1046ed27d4a0c52b155b331.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-18_jpg.rf.8e1eadee87842f301fcc716ce28d1cdd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-26_jpg.rf.fde6ba1eeba1a6590ec9d43f4cee9129.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-29_jpg.rf.759a6e4ba87761fd2d0fa07da7b128f6.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-45_jpg.rf.2bb12eb0b8ba63db5032c37af7447ae7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-55_jpg.rf.2a319dab9af571b0c7e74ba0e507e511.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-80_jpg.rf.6b982b4e7522275da5c2bd8c2a1abacd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-bird-detection-3nl79,youtube-93_jpg.rf.3068938d199ba83f6165d374cd9ad40e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-detection-vg2iu,1b70d921-f780-4502-a9c7-81ded4b13f6a_jpg.rf.fc155eba44b4aa1871dfe959d386a603.jpg,알아볼 수 없음,흐려서 새인지 드론인지 판단할 수 없음
+drone-detection-vg2iu,47f87b57-fab9-4dfe-92b7-a165c3a5236c_jpg.rf.62067cc14532bfc256b05583b87f1b49.jpg,알아볼 수 없음,흐려서 새인지 드론인지 판단할 수 없음
+drone-detection-vg2iu,9d00d8a8-bfae-4672-8a51-2f658945d66c_png.rf.74daf6abbde99058f9236d2bdd59b6ce.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-detection-vg2iu,b2f06b58-6884-4b69-9d58-74c3df7fdd21_jpg.rf.c296fea7d3e0abc2b08baab6812e8bde.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-detection-vg2iu,singleBirdinsky286_jpeg.rf.6a269641d37d3e65f606b3fdbb071bb0.jpg,스톡 사진,iStock 워터마크
+drone-detection-vg2iu,singleBirdinsky289_jpeg.rf.d1a8bcdb1eda189f1c5fd51806bc4494.jpg,그림,실제 사진이 아님
+drone-detection-vg2iu,singleBirdinsky312_jpeg.rf.651364c1a64e86e3aad5393f081b426e.jpg,스톡 사진,iStock 워터마크
+drone-detection-vg2iu,singleBirdinsky33_jpeg.rf.edb5c2f76a862148ca8a85714252e926.jpg,클래스 오류,드론으로 보이는데 새로 표시됨
+drone-detection-vg2iu,singleBirdinsky347_jpeg.rf.bc090f402c6c5cabe487e15cbb54456d.jpg,알아볼 수 없음,흐려서 새인지 드론인지 판단할 수 없음
+drone-detection-vg2iu,singleBirdinsky354_png.rf.274d84872d9930911524bedb34bd3ef4.jpg,그림,실제 사진이 아님
+drone-detection-vg2iu,singleBirdinsky47_jpeg.rf.76b23905d2266cdd3ef16b2b957c1cea.jpg,스톡 사진,iStock 워터마크
+drone-detection-vg2iu,video18_258_JPEG.rf.3bb72b6007027524eb9f5a90cf06cee7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,00302_jpg.rf.f8c8791ac7aa4dacd654a53e34f62814.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,00762_jpg.rf.66a54601486882c033efb27cfffd48c8.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,00946_jpg.rf.478652c139c9c6f2858d06e17838f784.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,01302_jpg.rf.d3c8902f5fa7c95716c31e0a8250709a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,01531_jpg.rf.c725ae990b2195bb506c94285a450a82.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,01593_jpg.rf.a89f120091aeceb82ddaeff105633a7d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,04021_jpg.rf.0d559cb0391c1be18ba1625c41a27017.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,04049_jpg.rf.eace88c7f506d0b459970df9b6878ade.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,04161_jpg.rf.61af6d523f274d4adf5d6b0cdf26a7c6.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,05446_jpg.rf.903221d66fa11dfa73ed86abaab9bc74.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,05450_jpg.rf.d2e6a95a650685de3872e11748764bf1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,2023-10-31-19-55-34_000175_jpg.rf.bfffa9014eaa15f60069d465065c0f6d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,a-244-_jpg.rf.7ade5558751f6fd88dbc3713494732ea.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,a-296-_jpg.rf.34e0a5c01cd246b4b34e22da53fefaaa.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+drone-tbxzo,a-81-_jpg.rf.3e50081a16bf635dbab55f9fa4d92b4b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000008_jpg.rf.a233c3306afd5088792495941a305ba7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000017_jpg.rf.b40f9315f1c5f5e3ad2102f75b0a83a3.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000656_jpg.rf.bfba93a57ffd5233eaf88c95256a86f9.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000720_jpg.rf.01a411ff5bce4cafb61d942793a41e83.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000841_png_jpg.rf.cd4e42010dc56e804f8560a12b25a0a9.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,00000936_png_jpg.rf.f8c874607ca264183db1026c4fd54d29.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,0024_jpg.rf.665d882d5a92058ac6bf441652e1b8f8.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231018_173401_jpg.rf.e6703206bb912ecd75a0371859453c17.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231018_173406_jpg.rf.3493ad7132054dd2f30d1d34c077212c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231021_172037_jpg.rf.e7125718297940d1224374d58a678381.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231021_172039_jpg.rf.4fd07f7fe16cb9ad035c0b7c6d205985.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231021_172040_jpg.rf.f9dfff977c1e82f935b9e7b03d426c06.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231021_172041_jpg.rf.41ac98aa55b072de1fbb2d5d79fb237b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231021_172043_jpg.rf.2f0e25af3a3c362221687aef3a402c9e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231029_142400_jpg.rf.bb15a45ce3ca5c674972b87c87c185e4.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151034_jpg.rf.df0b9bd7fe946758ee806ae7b1650482.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151040_jpg.rf.f88db7f1b66378eb959ee231770a0362.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151042_jpg.rf.11a5db657b71260255c427eca1505a46.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151045_jpg.rf.d1e89852d3bf96c7aaf1d89573684294.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151047_jpg.rf.af07b825ba6a2e9666e65cc1be6344a6.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231112_151049_jpg.rf.18f59f517be217f91be22d9727a45358.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,20231116_122549_jpg.rf.da543d720501a03ef803effd4ef097dd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,37_jpg.rf.0a8cdeeafe70edad630bb93c2bb6838a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,3_jpg.rf.4d338808f52a62e0f820ab1f4a11d687.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,Egyptian-Mi-24-AH-64-Ka-52-and-CH-47-helicopters-air-parade_mp4-121_jpg.rf.c25cbf9199d790a950f05592538869b0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,Egyptian-Mi-24-AH-64-Ka-52-and-CH-47-helicopters-air-parade_mp4-131_jpg.rf.bf1add60b08094199399be627029049d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,Egyptian-Mi-24-AH-64-Ka-52-and-CH-47-helicopters-air-parade_mp4-157_jpg.rf.5a87f9a68f149affedb7c2521e3a8482.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,Egyptian-Mi-24-AH-64-Ka-52-and-CH-47-helicopters-air-parade_mp4-61_jpg.rf.fd812172dbf2ee90ed7357211f655afc.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,Egyptian-Mi-24-AH-64-Ka-52-and-CH-47-helicopters-air-parade_mp4-82_jpg.rf.bf31d444d63385c131a32f1d7d5c0210.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,ankara-turkey-june-turkish-police-force-helicopters-performing-police-helicopters-235794648_jpg.rf.34dca7280935c5aece444a4009cd4abf.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,bird_017_jpg.rf.b334b20c6bf014ebbc446aa857094c31.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image001image07_jpg.rf.767aa79f7b833a0d6755d50684f6bb2d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image003image07_jpg.rf.fdafa950deb8f31d70e9a9346e8b9c8c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image004image02_jpg.rf.a87799721ba306ef8ffb9dbe8ae51c40.jpg,클래스 오류,비행기인데 새로 표시됨
+flying-objects-yulsy,image004image13_jpg.rf.c51c2eb0e39a2f0cc62a3b0169bb7c7f.jpg,클래스 오류,복엽기인데 새로 표시됨
+flying-objects-yulsy,image041image08_jpg.rf.a1c1588444adcdcdd7519a097c0f3ced.jpg,클래스 오류,비행기로 보이는데 새로 표시됨
+flying-objects-yulsy,image_gen02001image05_jpg.rf.e229eee5aa9c91df8fe1b9624417e1e7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02b013image04_jpg.rf.84ca88f3ec1d8d7530519a363f12c1a6.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02b014image01_jpg.rf.8df5a2bb1c52a2f4306e599735190197.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02b014image02_jpg.rf.88f13c5ae197a6823eef329bcfde7638.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02b014image08_jpg.rf.17b4efb1913c42cca31b3bb95c1e5dfe.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02b016image10_jpg.rf.0a760f912e2d120a3163ed90203a9f49.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02c011image04_jpg.rf.003db607bf10ce02dc133870d3bc33b5.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02c017image09_jpg.rf.599fc05427430fbd2d3e01e64087256a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02c020image13_jpg.rf.485f160ff0335946f9d407e6f28621a4.jpg,클래스 오류,헥사콥터인데 새로 표시됨
+flying-objects-yulsy,image_gen02c031image14_jpg.rf.395f735160c1cc41639d167df6c489b7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02c039image09_jpg.rf.4b91e66f8a2dea61cd528bd29257e1ef.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02e007image10_jpg.rf.913c741da214cbb0561c52e94178c9ce.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen02e008image08_jpg.rf.a2c01b1f2a1cfaf690ad1e10bce02080.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-objects-yulsy,image_gen03a011image09_jpg.rf.fff67c2654e7550af0f42968783e2a8a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet1368_jpg.rf.053a79e1be1ffe611cf1632b7f40bc17.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet1434_jpg.rf.f3936fe8f445e8999910fb2916e27601.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet1473_jpg.rf.25cf80d2c8de554b3daffcbb971bd94b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet2105_jpg.rf.a983004758c1c302549f21e2643d8ce1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet2347_jpg.rf.b9a07ab083e2482f3324f45304b62143.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet242_jpg.rf.111824b7f4395adfc3107aeae40ae10b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet2850_jpg.rf.9a113e205bbea67a1fabf21866aaa379.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet2917_jpg.rf.39a28cb4f155b83b72ac32e041204f08.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet3375_jpg.rf.e6c192336f54cb53b4d2115fd609e946.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet3385_jpg.rf.976b105807c230269b8cb22e2af4ce0e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet3555_jpg.rf.13220e0a8eb12ff59283145c77088500.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet3622_jpg.rf.eae423f4b4816267dab811726dc837b7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet3634_jpg.rf.c1acfd627e790726379f720874a77cc7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet658_jpg.rf.d2b1450cd2c4e7daa53298753d5f6ae5.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet924_jpg.rf.1081cd2a54c0b81dda54e79a726ea87c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet928_jpg.rf.61318ad78bb936c8d69023f1fd845d1a.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,fighter-jet971_jpg.rf.0b8196c6afdae9aa1aae2c214520dedf.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter1013_jpg.rf.92c191cfe049fe2eccb705266055af3c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter1647_jpg.rf.81537a9be4168dbe55860c98ccf8b002.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter1777_jpg.rf.825c7610946224d3b1eca2c7308ca2ec.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter211_jpg.rf.22abae38d4c1d23f86b1dd16228c7b10.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter2_jpg.rf.5094b7f1420962411680ed6432ddee01.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter330_jpg.rf.3dbe6090e40b85c5f74689ce9da81f95.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,helicopter655_jpg.rf.0f37f72f45ceacb8ec03f2f193b56dfd.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane167_jpg.rf.f3764039719c6146e107981160929883.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane427_jpg.rf.e0bd19ece11af208d7bd460cfbf1b661.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane453_jpg.rf.b4d6515cc5dd95c6ea0e0b96d6efc205.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane587_jpg.rf.9d070d62f623bdc2866d4bae081748df.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane607_jpg.rf.84281ea468ea93dd249cee893aaf1b16.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane60_jpg.rf.7b6420636e60f1d6c4d52cf845a24d47.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+flying-planes,passenger-plane674_jpg.rf.dd780329e0778eff1bebe689af814263.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,Video-Project-13_mp4-0030_jpg.rf.2cca0f575008085201df54c6f429eff0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,Video-Project-13_mp4-0034_jpg.rf.34c0334f4d9a9818fd7a7fed9f8d4a30.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,Video-Project-13_mp4-0035_jpg.rf.cdcef8e7b38ddf8e22f7b4faf91d5597.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,WhatsApp-Video-2026-08-26-at-18_34_01_mp4-0048_jpg.rf.180dd13b52b64b19e9685f2175b7f3ad.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,WhatsApp-Video-2026-08-26-at-18_34_01_mp4-0050_jpg.rf.81059d3c87783c5cd4a6e0f2ef9990cb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,for-validation_mp4-0043_jpg.rf.bf847286d46568c00c1030075d1134b4.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,videoplayback-27-_mp4-0000_jpg.rf.b9fa3dd05d2161582951583b01087c79.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0001_jpg.rf.3276980a34d640b5abe285e2b8ebe950.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0002_jpg.rf.7379f60c39c1d477a7623e0368c44e3c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0003_jpg.rf.d75156860adf2b2a566c491b68b4e10f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0004_jpg.rf.bdc9eb262aa307d3ad888b21a9b36f2c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0006_jpg.rf.540680089a91ef39c0f0d09bb1e8b4b8.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0008_jpg.rf.6cb3a2dee4251bacef782ba44cd848eb.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0009_jpg.rf.1c60ee64589f74004a2fd116fe71a751.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0011_jpg.rf.955c41d1dd2af8fec19c80deea36772b.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0012_jpg.rf.099aeca073aa172208af85d1a523b5e7.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0013_jpg.rf.807e72fdda131de09c199cb25e16c7cb.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0016_jpg.rf.f78badfdaaded7fe3c97dd9fd33af966.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0019_jpg.rf.4ff0e8f4d031fc15a8e0263f0d683343.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0020_jpg.rf.7ca1e17c40a4ed7b526aa715bf8a28de.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0023_jpg.rf.a394288fe81f08c05c3e670d97070941.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0024_jpg.rf.1188cd7a930876e19257e4fe2d232f6a.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0025_jpg.rf.7f48bf295591400ae9837fd69d7eb4d1.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0026_jpg.rf.40935764551af7c1b2475138b1680177.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0027_jpg.rf.82f8398d33c87919f7fe709240ac6770.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0028_jpg.rf.1360375c0fd56bb2ed30f09f06430349.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-27-_mp4-0029_jpg.rf.77ffd35d6c6649c552fd449a989c125e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0000_jpg.rf.fbeb70e89afe5aa30c8c0a7a28bd7670.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0001_jpg.rf.0116cf6d84326880ac17ac008e929062.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0005_jpg.rf.912f07528b861179e01cf1058bf432d4.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0006_jpg.rf.5f96e08159a5a0ec1b213cad838b85b3.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0007_jpg.rf.061f82087616d83f23d8665ff9f54398.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0008_jpg.rf.edd2a50721926582fee288c39454d3db.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0009_jpg.rf.213e23322736f8d7d5242523374aba2b.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0010_jpg.rf.f82f51f265e9e482387dfa5aaa955da2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0011_jpg.rf.5ef5a7edc83c4d366c9781c0c1c90958.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0012_jpg.rf.2a02adc497a006903b70b836d80b7889.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0013_jpg.rf.9eb0fca0c920d7fe8cfc7a7720e574e5.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0014_jpg.rf.f0dc814270d454d1e09f2e02cf39adc8.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0015_jpg.rf.b4cfdbd33f1ce638a9702696dea79b8b.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0016_jpg.rf.3289fb9035e8beea4e62efd99df9fee4.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0017_jpg.rf.dde8090213d5ba503585768718b06201.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0018_jpg.rf.4b1ed319b13585bd7e0a4bf0fc738611.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0019_jpg.rf.6be239a20f962599a517cacd8ebe6c6c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0021_jpg.rf.a823814ae99f1d78221a7cf8f9ef85fb.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0022_jpg.rf.d8db9a41291a4c3e43d25cd076234495.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0025_jpg.rf.4a2754bf95f4757d0d711849ce961c58.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0026_jpg.rf.265faaae07b4156d84fb5332933d813e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0027_jpg.rf.3a01537e0e0000b02ae6896dd909b969.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-28-_mp4-0028_jpg.rf.05c8cfb825c4092a9e483edbf018a9c8.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0000_jpg.rf.9d1a6c65f51cafbe6a05c11e7c8e9e73.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0001_jpg.rf.d0591bb73a5e390db1d8fa81831704de.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0002_jpg.rf.5bda72909a6aa8b6b81c2524ae323d8f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0003_jpg.rf.574a9e491c9b885b493dacd177ee1af7.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0004_jpg.rf.4f175faa85d34f8e7dae306487dc9d84.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0005_jpg.rf.9e1944a47b2f5b7f197035e3413d2a7e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0006_jpg.rf.f37580e508831ba5c2726271ca1f7123.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0007_jpg.rf.4992e504db67c72827e07355329f9bd8.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0008_jpg.rf.8ccad5c3fce7e6c6f0556dcd9ab9ffe2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0009_jpg.rf.72d6e1659be79d813d73daa3d914701f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0011_jpg.rf.126b57663ab933987ac6a6afd90e2ac2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0012_jpg.rf.b2e0cb17af302f069f21146d67525709.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0013_jpg.rf.1c03f8944a184834cbeabf9b1d745cd8.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0014_jpg.rf.5400c3af4a38d424749d56d6bd37e759.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0015_jpg.rf.18438274e97ab83416bee91de22adc1f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0016_jpg.rf.b5597aa014b673ab751afd6c6fc477c1.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0017_jpg.rf.8c1ae082888fbabf407ce71a76a0499b.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0018_jpg.rf.2a0d45349cb25fb9373d3140d9d5da4a.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0021_jpg.rf.e47255481ce7a046df8476a273a03187.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0022_jpg.rf.286c884d58d8bea1e2ca3e536bf3c442.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0025_jpg.rf.cb72444df49e24c0365b0166b59d9785.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0026_jpg.rf.38afd4b65aab6c286d2440649397460a.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0072_jpg.rf.3ac2a64859ebf6ac3da28287524bde1f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0074_jpg.rf.cc294507f9beb676d640b8a34b12e5b0.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0075_jpg.rf.080c5b5e76b77a908d302f7bcf0f8d8e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0076_jpg.rf.b896de5f4c89cc1557752c917ee392d4.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0077_jpg.rf.53aaa408d11b9d2bf33fcd1e36c2875e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0079_jpg.rf.36e1e5c40a5e6c37e6ef605823f90c46.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0080_jpg.rf.347b533d3038f4c1ddd54e166169bc6e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-29-_mp4-0082_jpg.rf.0d62651d11af68da566aaa2672b4da41.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-30-_mp4-0047_jpg.rf.d4265d9fe01a8519092e6ed82df970a0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,videoplayback-30-_mp4-0139_jpg.rf.05951462f459b95bd785caf94ca74707.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+fpv-drone-dataset,videoplayback-31-_mp4-0000_jpg.rf.744fc416dce1035a574ae314fe4643d6.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0001_jpg.rf.0ea62d14b85e045697c9539ffd5b54a5.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0003_jpg.rf.09c3393aa244c03a839e4d926d5f11c0.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0004_jpg.rf.389d797741130353fd4ef328fbd49c47.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0005_jpg.rf.0e7df07d4a428dfc76110697cf0447d5.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0006_jpg.rf.cae260be9d491b575f2e2f9bd043def7.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0007_jpg.rf.48e5225c35b4202e1591e071100528e1.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0008_jpg.rf.7f1703292005a65944f697136c886f54.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0010_jpg.rf.f1fd31a55c0c9ea63121f59489e085aa.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0011_jpg.rf.15b36f74d61e11a0d44c6aa37f9c0583.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0012_jpg.rf.e60dcf5407b733a3cf7e31df3feb2843.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0013_jpg.rf.a79aa448365d30c0f78f2794c743e789.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0014_jpg.rf.bf72cab12f751931a9719ac95028cf5c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0016_jpg.rf.5238df482eb3b904d631fbc9632a2518.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0017_jpg.rf.5962999a766197e3819ff4a4689bacc3.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0022_jpg.rf.e56bd39da8e7a52ac9d4e8cd86a9e8bd.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0025_jpg.rf.8ed77ff79677d38ba7b4ec96b812262f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0026_jpg.rf.f1f09289cf244ef081bbf0fc5788237f.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0027_jpg.rf.93cbb396e8c10a932d975473c03126b7.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-31-_mp4-0028_jpg.rf.3a865c488131cc29c780e8535b1fe6a0.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0000_jpg.rf.c28938493bbc87f5fa54771a0db9cabf.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0001_jpg.rf.835d9abad0dca21f72e11ef60b375c07.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0002_jpg.rf.570b61f1ceeaeebe8375ceb4b4809478.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0003_jpg.rf.4cc0151d090f3bd2bc5de9539d89f84e.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0004_jpg.rf.d127156522c06cd6cf0535ba2604075c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0005_jpg.rf.46da1fa53522b97b14fb27785e02d1a4.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0006_jpg.rf.1c6cb3e0b9b02f3817f89e7cab8544bb.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0007_jpg.rf.c45cb47a04c638030ea2a6db4f932ff2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0008_jpg.rf.0c41200badf5e640890fedfdde053d15.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0009_jpg.rf.7c76fa9f0abafa251d3f18de3076fc9c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0010_jpg.rf.ae561b09947d45dea67401363a123ab2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0011_jpg.rf.8507de646bfc0dbf885a0507e07ba405.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0012_jpg.rf.9562b21eee6d0d55e172de7c93cde86c.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0013_jpg.rf.25108a7db43b8a0f1476e5c86bfa4529.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0015_jpg.rf.0d3e58b6ff3b4502cba68cacddc4ef22.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0017_jpg.rf.c5e95d8d02d54e69aa06668351d9abd9.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0019_jpg.rf.69a7fbf8a277e7637da038c5bbe7e8eb.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0024_jpg.rf.8b7b89dd1301629c2f96eaba315d5c3a.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0025_jpg.rf.9e38a65a5828aa99f2bc555a13fce1b2.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+fpv-drone-dataset,videoplayback-32-_mp4-0026_jpg.rf.ff6ad0afc3dbacb430a40a1edddb6170.jpg,라벨 없는 새·기체,드론과 새가 함께 나오는 영상인데 새에 라벨이 없음
+uav-1xjsf,1013_jpeg.rf.5dc7af6b8da1895038130322b57611bb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1014_jpeg.rf.92465e4b9f2ef432f3e4c27a459a5bc3.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1054_jpeg.rf.474ce9eae55d81a0c03d5b8a393f673c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1070_jpeg.rf.65a7aee3a38d2f318c2b221fd982c984.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1108_jpeg.rf.3c42db75d63f03f68f71663e7de7e6cb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1148_jpeg.rf.e56ced9e565f775ad49f6f5ef551dfaa.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1210_jpeg.rf.2358e56bd8292b5b4c5dc9a3b061c1c1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1233_jpeg.rf.a9d9af3cd936315fb9b1f5f1395b3423.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1357_jpeg.rf.ae200b87141417723386dd4f43b8314d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1359_jpeg.rf.85a5cb58cc0362a33950a860ab68054c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1448_jpeg.rf.fafc3a91e1b6d2b15a556ae708ce8b9b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1457_jpeg.rf.7b3800462a17cb5cd794a5c903acee66.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1458_jpeg.rf.2df948943f0d36fb317a64c48d51aeeb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1538_jpeg.rf.8f41c325b749a1db2fe875d437f12dbc.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1542_jpeg.rf.e8d1f40c15fc29ac146b2df6604a4b31.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1543_jpeg.rf.be5aacf5c567eff0db5cd67a4719e831.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1729_jpeg.rf.81b8f5069fcb31046ddac0f371c0ff07.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1856_jpeg.rf.e25b700f04e6c951000f99dfc2f4692f.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1866_jpeg.rf.5740c92d934d457f1ab00e021b0e871c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1880_jpeg.rf.207c2caf488f6b1fed762a1994e4710d.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1890_jpeg.rf.d22c035840c7698aacac2c0a8098061c.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,1958_jpeg.rf.592244fd37b5e36750440258a2db98b8.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,356_jpeg.rf.8f1d542fa64307d2dc589c3f825da006.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,357_jpeg.rf.60008969fbc696168f822d79718e21e0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,358_jpeg.rf.8fbd08c5c8f50ea8d4f127c0a1d6f5d1.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,359_jpeg.rf.5c1f241bfcd01cdeb0e21152447b44a7.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,360_jpeg.rf.866336b1b6315c1803ce3b9b14693803.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,362_jpeg.rf.37dc77c9c73795c105aa41e95125127b.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,511_jpeg.rf.734aafcfd63da14c53a3c2c9dd0bd18e.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,681_jpeg.rf.721d5249f6e3fe949cb1d4f3bf318858.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,731_jpeg.rf.f6e86a686986e7656515a9c0cc17c58f.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,766_jpeg.rf.3fcfc9336383548b1f85bf63e25275e3.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,779_jpeg.rf.6b1f976bc66b5392b79468835b5ba4d0.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,992_jpeg.rf.2d9fc27aec49c844d7d918d27763dd59.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,993_jpeg.rf.c30098e29a438702bc193c6e743c4162.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,995_jpeg.rf.f4a3b709c2087809fbe89474e00edaeb.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인
+uav-1xjsf,997_jpeg.rf.69ab7a6f42b36469a5fe80fe1a19edd3.jpg,라벨 없는 새·기체,COCO 모델이 찾은 후보를 눈으로 확인

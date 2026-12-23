@@ -77,16 +77,29 @@ def video_group(stem: str) -> str | None:
     return m.group("video") if m else None
 
 
-def sequence_name(stem: str, prefixes: list[str]) -> str | None:
+def sequence_name(stem: str, prefixes: list[str], patterns: list[str] = ()) -> str | None:
     """확장자 표시가 없는 연속 프레임이면 묶음 이름을 돌려준다 (예: 'video17_0100_JPEG' -> 'video17').
 
     prefixes 는 설정(sequence_names)에 적은 정규식이다. 이름만 보고는 영상인지 알 수 없으므로 사람이 확인한 것만 적는다.
+    patterns(설정의 sequence_patterns)는 '_번호' 꼴이 아닌 이름용이다. 이름 전체에 맞춰 첫 괄호를 묶음 이름으로 쓴다
+    (괄호가 없으면 맞는 이미지 전체가 한 묶음).
     """
     for prefix in prefixes:
         m = re.match(rf"({prefix})[_-]\d+", stem, re.I)
         if m:
             return m.group(1).lower()
+    for pattern in patterns:
+        m = re.fullmatch(pattern, stem, re.I)
+        if m:
+            return m.group(1).lower() if m.groups() else pattern
     return None
+
+
+def clip_key(it: dict) -> tuple[str, str] | None:
+    """이 이미지가 속한 영상. 같은 영상이 여러 데이터셋에 들어 있으면(sequence_scope) 데이터셋이 달라도 같은 값이다."""
+    if it["sequence"]:
+        return it["sequence_scope"], it["sequence"]
+    return (it["source"], it["video"]) if it["video"] else None
 
 
 THUMB = (240, 180)
@@ -220,11 +233,11 @@ def read_labels(path: Path, n_classes: int) -> tuple[list[tuple[int, float, floa
     return boxes, issues
 
 
-def extract_sources(zips_dir: Path, raw_dir: Path) -> list[Path]:
+def extract_sources(zips_dirs: list[Path], raw_dir: Path) -> list[Path]:
     """zip 을 raw_dir 아래에 풀고, 풀린 폴더 목록을 돌려준다. 이미 풀린 폴더도 받아들인다."""
     raw_dir.mkdir(parents=True, exist_ok=True)
     roots = []
-    for item in sorted(zips_dir.iterdir()):
+    for item in (p for folder in zips_dirs for p in sorted(folder.iterdir())):
         if item.suffix.lower() == ".zip":
             target = raw_dir / re.sub(r"[^0-9A-Za-z._-]+", "_", item.stem)
             if not target.exists():
@@ -309,7 +322,9 @@ def scan_source(root: Path, config: dict, assign: dict | None = None) -> tuple[d
         thumb = cv2.resize(image, THUMB, interpolation=cv2.INTER_AREA)
         items.append({"source": project, "path": image_path, "orig_split": split, "w": w, "h": h,
                       "stem": stem, "video": video_group(stem),
-                      "sequence": sequence_name(stem, info.get("sequence_names") or []),
+                      "sequence": sequence_name(stem, info.get("sequence_names") or [],
+                                                info.get("sequence_patterns") or []),
+                      "sequence_scope": info.get("sequence_scope") or project,
                       "black_corner": has_black_corner(thumb), "stock_bar": has_stock_bar(thumb),
                       "md5": hashlib.md5(image_path.read_bytes()).hexdigest(),
                       "dhash": dhash(gray), "dhash_var": dhash_variants(gray),
@@ -481,6 +496,27 @@ def near_duplicate_clusters(hashes: list[int], max_distance: int) -> list[int]:
     return [uf.find(i) for i in range(len(hashes))]
 
 
+def same_place(a: dict, b: dict) -> bool:
+    """두 이미지의 물체 하나라도 같은 자리에 같은 크기로 있는가 (겹침 0.5 이상)."""
+    for _, ax1, ay1, ax2, ay2 in a["boxes"]:
+        for _, bx1, by1, bx2, by2 in b["boxes"]:
+            inter = max(0.0, min(ax2, bx2) - max(ax1, bx1)) * max(0.0, min(ay2, by2) - max(ay1, by1))
+            if inter >= 0.5 * ((ax2 - ax1) * (ay2 - ay1) + (bx2 - bx1) * (by2 - by1) - inter):
+                return True
+    return False
+
+
+def thin(frames: list[dict], limit: int) -> None:
+    """이름 순으로 고르게 limit 장만 남긴다."""
+    if limit <= 0 or len(frames) <= limit:
+        return
+    frames.sort(key=lambda it: it["stem"])
+    keep = {id(frames[int(k * len(frames) / limit)]) for k in range(limit)}
+    for it in frames:
+        if id(it) not in keep:
+            it["status"], it["reason"] = "drop", "video_frame_thinned"
+
+
 def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video: int,
                 scene_distance: int = 10, max_scene: int = 200, orientation: bool = True) -> dict:
     """중복을 표시하고, 분할에 쓸 묶음(group)을 붙인다.
@@ -489,6 +525,15 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     (지각 해시가 scene_distance 비트 이내)를 한 묶음으로 본다. 묶음이 학습/시험에 나뉘어 들어가면 시험 점수가 부풀려진다.
     """
     alive = [it for it in items if it["status"] == "keep"]
+
+    def raw_frame(it: dict) -> bool:
+        # 증강하지 않은 영상 원본. 지각 해시는 배경만 보므로 하늘을 나는 작은 기체는 위치가 달라도 같은 사진이 된다.
+        # 그래서 기체 자리까지 같을 때만 중복으로 보고, 뒤집은 모양과는 비교하지 않는다 (우연히 닮은 하늘이 이어진다)
+        return bool(infos[it["source"]].get("raw_frames"))
+
+    for it in alive:
+        if raw_frame(it):
+            it["dhash_var"] = [it["dhash"]] * len(it["dhash_var"])
 
     def rank(it: dict):
         # 남길 이미지 고르기: 우선순위 높은 출처, 모서리가 검지 않은 것(기울인 증강본이 아닌 것), 해상도가 큰 것
@@ -506,8 +551,15 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     for it, cluster in zip(alive, near_duplicate_clusters([it["dhash"] for it in alive], max_distance)):
         by_cluster[cluster].append(it)
     for members in by_cluster.values():
-        for extra in sorted(members, key=rank)[1:]:
+        kept = sorted((it for it in members if not raw_frame(it)), key=rank)
+        for extra in kept[1:]:
             extra["status"], extra["reason"] = "drop", "near_duplicate"
+        kept = kept[:1]
+        for it in sorted((it for it in members if raw_frame(it)), key=rank):
+            if any((it["dhash"] ^ k["dhash"]).bit_count() <= max_distance and same_place(it, k) for k in kept):
+                it["status"], it["reason"] = "drop", "near_duplicate"
+            else:
+                kept.append(it)
 
     # 뒤집거나 90도 돌린 사본 (게시자가 증강본을 원본처럼 올린 경우)
     def clusters(group: list[dict], distance: int) -> list[int]:
@@ -518,7 +570,8 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     if orientation:
         alive = [it for it in alive if it["status"] == "keep"]
         by_cluster = defaultdict(list)
-        for it, cluster in zip(alive, clusters(alive, max_distance)):
+        photos = [it for it in alive if not raw_frame(it)]
+        for it, cluster in zip(photos, clusters(photos, max_distance)):
             by_cluster[cluster].append(it)
         for members in by_cluster.values():
             for extra in sorted(members, key=rank)[1:]:
@@ -540,15 +593,14 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     for it in alive:
         if it["video"]:
             by_video[(it["source"], it["video"])].append(it)
-    if max_per_video > 0:
-        for frames in by_video.values():
-            if len(frames) > max_per_video:
-                frames.sort(key=lambda it: it["stem"])
-                step = len(frames) / max_per_video
-                keep = {id(frames[int(k * step)]) for k in range(max_per_video)}
-                for it in frames:
-                    if id(it) not in keep:
-                        it["status"], it["reason"] = "drop", "video_frame_thinned"
+    for frames in by_video.values():
+        thin(frames, max_per_video)
+    by_sequence = defaultdict(list)
+    for it in alive:
+        if it["sequence"] and infos[it["source"]].get("max_per_sequence"):
+            by_sequence[(it["source"], it["sequence"])].append(it)
+    for (source, _), frames in by_sequence.items():
+        thin(frames, infos[source]["max_per_sequence"])
 
     # 묶음 붙이기
     alive = [it for it in alive if it["status"] == "keep"]
@@ -577,7 +629,8 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
 
     too_big = split_up = 0
     scenes = []
-    for members in by_clusters(alive, scene_distance):
+    # 영상 원본은 자기 영상으로만 묶는다. 빈 하늘끼리 닮은 것을 이으면 다른 비행까지 한 묶음이 된다
+    for members in by_clusters([it for it in alive if not raw_frame(it)], scene_distance):
         parts = tighten(members, scene_distance)
         if len(members) > max_scene:
             split_up += len(members)
@@ -589,20 +642,18 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     position = {id(it): i for i, it in enumerate(alive)}
     uf, first = UnionFind(len(alive)), {}
     for members in scenes:
-        clips = {(it["source"], it["video"] or it["sequence"]) for it in members if it["video"] or it["sequence"]}
+        clips = {clip_key(it) for it in members if clip_key(it)}
         for part in by_clusters(members, max_distance + 1) if len(clips) > 1 else [members]:
             for it in part[1:]:
                 uf.union(position[id(part[0])], position[id(it)])
     for i, it in enumerate(alive):
-        for kind in ("video", "sequence"):
-            if it[kind]:
-                uf.union(first.setdefault((it["source"], kind, it[kind]), i), i)
+        if clip_key(it):
+            uf.union(first.setdefault(clip_key(it), i), i)
     linked = defaultdict(list)
     for i, it in enumerate(alive):
         linked[uf.find(i)].append(it)
     for members in linked.values():
-        clips = sorted({f"{it['source']}::video::{it['video'] or it['sequence']}"
-                        for it in members if it["video"] or it["sequence"]})
+        clips = sorted({"{}::video::{}".format(*clip_key(it)) for it in members if clip_key(it)})
         name = min(f"{it['source']}::{it['stem']}" for it in members)
         group = clips[0] if clips else name if len(members) == 1 else f"scene::{name}"
         for it in members:
@@ -635,7 +686,7 @@ def similar_across(a: list[int], b: list[int], distance: int) -> int:
 def origin_leaks(items: list[dict], infos: dict) -> dict:
     """원본 이름이나 영상·연속 프레임 묶음이 학습용에도 있는 검증·시험 이미지 수. 0 이어야 한다."""
     def origins(it: dict) -> set:
-        found = {(it["source"], kind, it[kind]) for kind in ("video", "sequence") if it[kind]}
+        found = {clip_key(it)} if clip_key(it) else set()
         if infos[it["source"]].get("same_name_is_copy"):
             found.add((it["source"], "stem", it["stem"]))
         return found
@@ -887,9 +938,9 @@ def run(args) -> dict:
     raw = Path(args.raw)
 
     print("1/6 데이터셋 읽는 중")
-    roots = extract_sources(Path(args.zips), raw)
+    roots = extract_sources([Path(p) for p in args.zips], raw)
     if not roots:
-        raise SystemExit(f"zip 파일이나 풀린 데이터셋을 찾지 못했습니다: {args.zips}")
+        raise SystemExit(f"zip 파일이나 풀린 데이터셋을 찾지 못했습니다: {' '.join(args.zips)}")
     infos, items, scan_issues, unknown = {}, [], {}, []
     for root in roots:
         info, found, issues = scan_source(root, config, getattr(args, "assign", None))
@@ -926,6 +977,8 @@ def run(args) -> dict:
                              orientation=orientation)
 
     excluded = load_exclusions(Path(getattr(args, "exclude", None) or EXCLUDE))
+    # 새나 유인 항공기가 라벨 없이 찍힌 사진은 그것이 목표 클래스인 체계에서만 문제가 된다
+    excluded |= load_exclusions(EXCLUDE.with_name(f"exclude_{config.get('scheme')}.csv"))
     excluded = {key for key in excluded if key[0] in infos}
     stale = drop_excluded(items, excluded)
     if stale:
@@ -934,7 +987,9 @@ def run(args) -> dict:
     print("4/6 분할")
     assign_splits(items, infos, args.val, args.test)
     kept_now = [it for it in items if it["status"] == "keep"]
-    train_hashes = [it["dhash"] for it in kept_now if it["split"] == "train"]
+    train = [it for it in kept_now if it["split"] == "train"]
+    train_hashes = [it["dhash"] for it in train]
+    raw_train = np.array([bool(infos[it["source"]].get("raw_frames")) for it in train])
 
     def count_similar(distance: int) -> dict:
         found = {}
@@ -942,8 +997,16 @@ def run(args) -> dict:
             mine = [it for it in kept_now if it["split"] == split]
             if orientation and mine and train_hashes:
                 every = np.array([[it["dhash"], *it["dhash_var"]] for it in mine], dtype=np.uint64)
-                rows, _ = orientation_matches(every.reshape(-1), np.array(train_hashes, dtype=np.uint64), distance)
-                found[split] = int(len(np.unique(rows // every.shape[1])))
+                rows, cols = orientation_matches(every.reshape(-1), np.array(train_hashes, dtype=np.uint64), distance)
+                rows //= every.shape[1]
+                # 영상 원본이 낀 쌍은 배경이 닮아도 기체 자리가 다르면 같은 사진이 아니다 (중복 제거와 같은 기준)
+                raw_mine = np.array([bool(infos[it["source"]].get("raw_frames")) for it in mine])
+                check = raw_mine[rows] | raw_train[cols]
+                hit = set(rows[~check].tolist())
+                for r, c in zip(rows[check].tolist(), cols[check].tolist()):
+                    if r not in hit and same_place(mine[r], train[c]):
+                        hit.add(r)
+                found[split] = len(hit)
             else:
                 found[split] = similar_across([it["dhash"] for it in mine], train_hashes, distance)
         return found
@@ -988,10 +1051,11 @@ def run(args) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--zips", required=True, help="내려받은 zip 들이 있는 폴더")
+    ap.add_argument("--zips", required=True, nargs="+", help="내려받은 zip 들이 있는 폴더 (여러 개 가능)")
     ap.add_argument("--out", help="정제된 데이터셋을 쓸 폴더 (기본: datasets/aircraft_v1, 2종이면 datasets/aircraft_2class)")
     ap.add_argument("--scheme", default="3class",
-                    help="분류 체계. 3class=고정익/멀티콥터/VTOL, 2class=고정익형(VTOL 포함)/멀티콥터")
+                    help="분류 체계. 3class=고정익/멀티콥터/VTOL, 2class=고정익형(VTOL 포함)/멀티콥터, "
+                         "4class=고정익형/멀티콥터/새/유인 항공기")
     ap.add_argument("--keep-flips", action="store_true",
                     help="뒤집거나 90도 돌린 사본을 중복으로 보지 않는다 (기본은 중복으로 보고 하나만 남김)")
     ap.add_argument("--exclude", default=str(EXCLUDE), help="사람이 확인해서 빼기로 한 이미지 목록 (csv)")
