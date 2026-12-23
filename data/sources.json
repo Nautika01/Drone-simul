@@ -1,5 +1,5 @@
 {
-  "_설명": "공개 데이터셋을 하나의 학습용 데이터셋으로 합칠 때의 규칙. sources 의 키는 Roboflow 프로젝트 이름(zip 안의 data.yaml 에 들어 있는 project 값)이다. role=train 은 학습/검증/시험으로 나누고, role=test 는 전부 외부 시험용으로 뺀다. class_map 은 원본 클래스 이름(대소문자 무시)을 목표 클래스로 바꾸며, null 은 그 박스를 버린다는 뜻이다. 여기 없는 이름은 rules 를 위에서부터 적용하고(이름에 keywords 중 하나가 들어 있으면 해당 클래스), 그래도 안 맞으면 버리고 리포트에 남긴다. match 는 프로젝트 이름이 다를 때(자기 워크스페이스로 복사해서 받은 경우) 클래스 구성으로 알아보기 위한 것이다: classes_exact 는 클래스 이름 집합이 정확히 같을 때, classes_include 는 그 이름들을 포함할 때 일치로 본다.",
+  "_설명": "공개 데이터셋을 하나의 학습용 데이터셋으로 합칠 때의 규칙. sources 의 키는 Roboflow 프로젝트 이름(zip 안의 data.yaml 에 들어 있는 project 값)이다. role=train 은 학습/검증/시험으로 나누고, role=test 는 전부 외부 시험용으로 뺀다. class_map 은 원본 클래스 이름(대소문자 무시)을 목표 클래스로 바꾸며, null 은 그 박스를 버린다는 뜻이다. 여기 없는 이름은 rules 를 위에서부터 적용하고(이름에 keywords 중 하나가 들어 있으면 해당 클래스), 그래도 안 맞으면 버리고 리포트에 남긴다. match 는 프로젝트 이름이 다를 때(자기 워크스페이스로 복사해서 받은 경우) 클래스 구성으로 알아보기 위한 것이다: classes_exact 는 클래스 이름 집합이 정확히 같을 때, classes_include 는 그 이름들을 포함할 때 일치로 본다. same_name_is_copy 는 원본 파일 이름이 같으면 증강 사본으로 보고 한 장만 남긴다는 뜻이다(이미지로 확인한 출처에만 켠다). sequence_names 는 확장자 표시 없이 번호만 붙은 연속 프레임의 이름 앞부분(정규식)이고, 같은 묶음은 학습/검증/시험 중 한쪽에만 들어간다. drop_stock_bar 는 아래쪽에 스톡 사진 워터마크 띠가 있는 이미지를 뺀다.",
   "classes": [
     "fixed_wing",
     "multirotor",
@@ -40,7 +40,8 @@
       "url": "https://universe.roboflow.com/drone-6awy5/drone-tbxzo",
       "license": "CC BY 4.0 (게시자 표기)",
       "role": "train",
-      "priority": 1
+      "priority": 1,
+      "drop_stock_bar": true
     },
     "uav-1xjsf": {
       "title": "UAV Dataset (DATR, 고정익)",
@@ -63,6 +64,9 @@
       "license": "CC BY 4.0 (게시자 표기)",
       "role": "train",
       "priority": 3,
+      "same_name_is_copy": true,
+      "sequence_names": ["video\\d{2}", "tello", "drone"],
+      "drop_stock_bar": true,
       "class_map": {
         "drone": "multirotor"
       },
