@@ -40,6 +40,9 @@ if [ -f .venv/bin/activate ]; then
   source .venv/bin/activate
 fi
 
+# 진행 상황이 끝날 때 한꺼번에 나오지 않고 그때그때 화면에 보이게 한다
+export PYTHONUNBUFFERED=1
+
 step() { echo; echo "=================== $1 ==================="; }
 
 step "1/4 시험용 이미지로 채점"
