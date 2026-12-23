@@ -363,6 +363,12 @@ python3 src/evaluate.py --model models/aircraft_2class/weights/best.pt --data ai
 
 라벨 오류를 새로 찾으면 `data/exclude.csv` 에 한 줄 추가한다 (`manifest.csv` 의 `source`, `original_file` 값과 이유).
 
+**팀원에게 넘기기.** 압축만 풀면 바로 학습할 수 있는 zip 을 만든다 (경로를 뺀 `data.yaml`, 설명서, 출처 포함). 팀 밖으로는 공유하지 않는다.
+
+```bash
+python3 data/package.py --data aircraft_2class_v2 --out /mnt/c/Users/<이름>/Downloads
+```
+
 **정제 규칙이 바뀌면 분할도 바뀐다.** 예전 모델은 새 시험용 이미지 일부를 이미 학습했으므로 새 시험용으로 채점하지 않는다.
 예전 결과와 비교하려면 `--out datasets/aircraft_2class_v2` 처럼 폴더를 나눠 만들고 다시 학습한다.
 
@@ -594,6 +600,8 @@ src/drift.py           환경 변화 감지: 기준 만들기, 구간별 판정,
 app/review.py          담당자 검토 화면
 data/prepare.py        공개 데이터셋 점검·정제·분할
 data/sources.json      데이터셋 출처와 클래스 대응 규칙
+data/exclude.csv       사람이 확인해서 빼기로 한 라벨 오류 이미지
+data/package.py        정제한 데이터셋을 팀 전달용 zip 으로 묶기
 tests/                 시뮬레이션 없이 도는 테스트
 ```
 

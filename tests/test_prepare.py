@@ -79,7 +79,6 @@ class PrepareEndToEnd(unittest.TestCase):
                      main / "train" / "images" / "copy_of_img000_jpg.rf.aaaa.jpg")           # 완전 중복
         (main / "train" / "labels" / "copy_of_img000_jpg.rf.aaaa.txt").write_text("0 " + BOX)
         add(main, "valid", "resized_img000_jpg.rf.bbbb", cv2.resize(base, (320, 240)), "0 " + BOX)  # 비슷한 이미지
-        add(main, "train", "bad_class_jpg.rf.cccc", picture(100), "7 " + BOX)                 # 없는 클래스 번호
         add(main, "train", "zero_area_jpg.rf.dddd", picture(101), "0 0.5 0.5 0.0 0.2\n1 " + BOX)  # 넓이 0 + 정상
         add(main, "train", "polygon_jpg.rf.eeee", picture(102), "2 0.2 0.2 0.6 0.2 0.6 0.5 0.2 0.5\n")  # 다각형
         add(main, "train", "no_label_jpg.rf.ffff", picture(103), None)                        # 라벨 파일 없음
@@ -101,6 +100,7 @@ class PrepareEndToEnd(unittest.TestCase):
                      fpv / "train" / "images" / "stolen_jpg.rf.9999.jpg")                     # 다른 출처와 중복
         (fpv / "train" / "labels" / "stolen_jpg.rf.9999.txt").write_text("0 " + BOX)
 
+        add(fpv, "train", "bad_class_jpg.rf.cccc", picture(100), "7 " + BOX)                  # 없는 클래스 번호
         add(fpv, "train", "background_jpg.rf.2222", picture(105), "")                         # 배경(빈 라벨)
 
         # --- Letspro: 외부 시험용. Single-Rotor 는 버리는 클래스
