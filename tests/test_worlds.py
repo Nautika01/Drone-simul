@@ -18,7 +18,9 @@ sys.path.insert(0, str(REPO / "scripts"))
 
 import aircraft  # noqa: E402
 import environment  # noqa: E402
+import gt_sensor  # noqa: E402
 import location  # noqa: E402
+import make_air_world  # noqa: E402
 import make_layout  # noqa: E402
 import make_sky_world  # noqa: E402
 import make_world  # noqa: E402
@@ -277,6 +279,58 @@ class SkyWorld(unittest.TestCase):
         by_label, class_group = load_objects(path)
         self.assertEqual(by_label[31], {"name": "quad_near", "group": "multirotor"})
         self.assertEqual(class_group["airplane"], "fixed_wing")
+
+
+class AirWorld(unittest.TestCase):
+    """드론 시점 월드: 우리 드론 고도를 바꾸면 표적과 비행 경로가 함께 바뀌어야 한다."""
+
+    DEFAULT = """<?xml version="1.0"?><sdf version="1.9"><world name="default">
+      <scene><ambient>0.4 0.4 0.4 1</ambient></scene>
+      <model name="ground_plane"><link name="link"><visual name="visual"><geometry><plane><normal>0 0 1</normal>
+        <size>500 500</size></plane></geometry><material><ambient>1 1 1 1</ambient></material></visual></link></model>
+      <light name="sun" type="directional"><direction>0 0 -1</direction></light></world></sdf>"""
+
+    def build(self, altitude):
+        config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
+        for t in config["targets"]:
+            t["model"] = "plane"
+        with tempfile.TemporaryDirectory() as d:
+            for name, text in (("plane", PLANE), ("wing", WING)):
+                (Path(d) / name).mkdir()
+                (Path(d) / name / "model.sdf").write_text(text, encoding="utf-8")
+            xml, active = make_air_world.build(self.DEFAULT, config, Path(d), altitude, "day", "2class",
+                                               location.resolve("seoul"))
+        return config, ET.fromstring(xml).find("world"), active
+
+    def test_targets_follow_our_altitude(self):
+        for altitude in (20, 50):
+            config, world, active = self.build(altitude)
+            self.assertEqual(world.get("name"), "air")
+            heights = {o["name"]: o["motion"]["altitude"] - altitude for o in active["objects"]}
+            self.assertEqual(heights, {t["name"]: t["height"] for t in config["targets"]})
+            self.assertEqual(make_air_world.hover_route(altitude)["legs"][0]["alt"], altitude)
+
+    def test_targets_stay_above_ground_and_away_from_our_drone(self):
+        config, _, active = self.build(5)
+        for o in active["objects"]:
+            m = o["motion"]
+            self.assertGreaterEqual(m["altitude"], make_air_world.MIN_TARGET_ALTITUDE)
+            self.assertGreater(math.hypot(*m["center"]) - m["radius"], 5.0)      # 원점에 뜬 우리 드론과 부딪히지 않게
+
+    def test_vtol_scored_as_fixed_wing_and_seoul_origin(self):
+        _, world, active = self.build(20)
+        self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor"})
+        self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.5665)
+
+
+class CameraPlacement(unittest.TestCase):
+    MODEL = ('<model><link><visual><pose>9 9 9 0 0 0</pose></visual><sensor name="camera" type="camera"><pose>0 0 0 0 0 0</pose>'
+             '<camera><horizontal_fov>1.7</horizontal_fov></camera></sensor></link></model>')
+
+    def test_truth_sensor_moves_with_the_camera_and_can_be_restored(self):
+        moved = gt_sensor.add(gt_sensor.set_forward(self.MODEL, 0.25), 10)
+        self.assertEqual(moved.count("<pose>0.25 0 0 0 0 0</pose>"), 2)      # 카메라와 정답 센서
+        self.assertEqual(gt_sensor.set_forward(gt_sensor.remove(moved), 0), self.MODEL)
 
 
 class Layout(unittest.TestCase):

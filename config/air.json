@@ -1,0 +1,17 @@
+{
+  "_설명": "드론 시점 월드. 우리 드론은 원점에서 이륙해 정해진 고도에 떠서 +X(동쪽)를 본다. targets 는 sky.json 과 같은 형식이지만 고도 대신 height 를 쓴다: 우리 드론보다 몇 m 위(+)/아래(-)인지. 우리 고도를 바꿔도 표적이 카메라 앞에 남게 하기 위한 것이다. center 는 원의 중심 [x, y] (m), scale 은 크기 배율, label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함).",
+  "groups": {
+    "fixed_wing": ["fixed_wing", "airplane"],
+    "multirotor": ["multirotor", "drone"],
+    "vtol": ["vtol"]
+  },
+  "targets": [
+    {"name": "quad_near",  "model": "x500",           "group": "multirotor", "label": 31, "scale": 1.0, "center": [9, 0],    "radius": 3,  "height": 2,  "speed": 2,  "start_deg": 0},
+    {"name": "quad_low",   "model": "x500",           "group": "multirotor", "label": 32, "scale": 1.5, "center": [28, -8],  "radius": 8,  "height": -6, "speed": 4,  "start_deg": 90,  "clockwise": true},
+    {"name": "quad_far",   "model": "x500",           "group": "multirotor", "label": 33, "scale": 2.0, "center": [45, 14],  "radius": 12, "height": 8,  "speed": 5,  "start_deg": 200},
+    {"name": "plane_mid",  "model": "rc_cessna",      "group": "fixed_wing", "label": 41, "scale": 2.0, "center": [48, -6],  "radius": 22, "height": 5,  "speed": 12, "start_deg": 30},
+    {"name": "plane_low",  "model": "advanced_plane", "group": "fixed_wing", "label": 42, "scale": 2.5, "center": [70, 10],  "radius": 30, "height": -8, "speed": 14, "start_deg": 180, "clockwise": true},
+    {"name": "vtol_high",  "model": "standard_vtol",  "group": "vtol",       "label": 51, "scale": 2.0, "center": [60, -16], "radius": 24, "height": 13, "speed": 10, "start_deg": 300}
+  ],
+  "buildings": {"seed": 7, "count": 14, "min_distance": 130, "max_distance": 420, "spread_deg": 55, "min_height": 8, "max_height": 45}
+}

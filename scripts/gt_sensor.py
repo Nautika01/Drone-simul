@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import shutil
 from pathlib import Path
 
 BEGIN = "<!-- Drone-simul:gt-sensor begin -->"
@@ -67,6 +66,17 @@ def add(text: str, rate: int) -> str:
     return text[: m.end()] + block + text[m.end():]
 
 
+def set_forward(text: str, meters: float) -> str:
+    """카메라를 앞으로 옮긴다 (0 이면 PX4 원래 자리). 원래 자리에서는 우리 드론의 프로펠러가 화면에 걸린다."""
+    m = CAMERA_RE.search(text)
+    if not m:
+        raise SystemExit("mono_cam 모델에서 카메라 센서를 찾지 못했습니다. PX4 버전의 model.sdf 형식을 확인하세요.")
+    moved, n = re.subn(r"<pose>.*?</pose>", f"<pose>{meters:g} 0 0 0 0 0</pose>", m.group(0), count=1, flags=re.S)
+    if not n and meters:
+        raise SystemExit("mono_cam 카메라의 위치(pose) 항목을 찾지 못해 카메라를 옮길 수 없습니다.")
+    return text[: m.start()] + moved + text[m.end():]
+
+
 def remove(text: str) -> str:
     return BLOCK_RE.sub("", text)
 
@@ -76,6 +86,7 @@ def main() -> None:
     ap.add_argument("--px4-dir", default=str(Path.home() / "PX4-Autopilot"))
     ap.add_argument("--remove", action="store_true", help="정답 센서 제거")
     ap.add_argument("--rate", type=int, default=10, help="정답 갱신 주기(Hz)")
+    ap.add_argument("--camera-forward", type=float, default=0.0, metavar="M", help="카메라를 앞으로 옮길 거리(m)")
     args = ap.parse_args()
 
     path = Path(args.px4_dir) / "Tools" / "simulation" / "gz" / "models" / "mono_cam" / "model.sdf"
@@ -84,17 +95,17 @@ def main() -> None:
 
     text = path.read_text(encoding="utf-8")
     has = BEGIN in text
-    cleaned = remove(text)
+    cleaned = set_forward(remove(text), args.camera_forward)
 
     if args.remove:
-        if has:
+        if cleaned != text:
             path.write_text(cleaned, encoding="utf-8")
         print("정답 센서: 제거됨" if has else "정답 센서: 원래 없음")
         return
 
     backup = path.with_suffix(".sdf.orig")
     if not backup.exists():
-        shutil.copy2(path, backup) if not has else backup.write_text(cleaned, encoding="utf-8")
+        backup.write_text(remove(text), encoding="utf-8")
     new_text = add(cleaned, args.rate)
     if new_text != text:
         path.write_text(new_text, encoding="utf-8")

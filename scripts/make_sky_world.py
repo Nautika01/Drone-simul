@@ -149,9 +149,8 @@ def buildings_xml(b: dict | None) -> str:
     return "\n".join(parts)
 
 
-def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str = "sky") -> tuple[str, dict]:
-    """월드 XML 과, 채점에 쓸 물체 목록(active.json 내용)을 만든다."""
-    preset = environment.load(env_name) or environment.load("day")
+def build_targets(config: dict, models_dir: Path, scheme: str) -> tuple[list[str], list[dict], dict]:
+    """표적들의 모델 XML, 채점에 쓸 물체 목록, 정답 분류를 만든다 (드론 시점 월드 make_air_world.py 도 함께 쓴다)."""
     groups = dict(config["groups"])
     merge = {"vtol": "fixed_wing"} if scheme == "2class" else {}
     for src, dst in merge.items():
@@ -192,7 +191,13 @@ def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str
         # 움직임 정보를 함께 남긴다: 분석할 때 시각만으로 표적의 실제 위치와 거리를 계산할 수 있다
         objects.append({"name": t["name"], "label": label, "group": group, "model": t["model"],
                         "kind": t["group"], "scale": float(t.get("scale", 1.0)), "motion": motion})
+    return models, objects, groups
 
+
+def build(config: dict, models_dir: Path, env_name: str, scheme: str, world: str = "sky") -> tuple[str, dict]:
+    """월드 XML 과, 채점에 쓸 물체 목록(active.json 내용)을 만든다."""
+    preset = environment.load(env_name) or environment.load("day")
+    models, objects, groups = build_targets(config, models_dir, scheme)
     ground = environment.ground_material_xml(preset)
     xml = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!-- Drone-simul 이 만든 파일. 직접 고치지 말고 config/sky.json 을 고친 뒤 다시 만든다. -->

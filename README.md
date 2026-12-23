@@ -553,6 +553,28 @@ python3 scripts/sweep.py --model models/aircraft_plus_sim/weights/best.pt --sche
 검증(val)은 실제 사진만 쓴다. 시뮬 데이터를 모을 때와 평가할 때는 **다른 시드**를 써야 한다
 (같은 시드면 같은 표적 배치라 외운 것을 다시 푸는 셈이다. 일괄 실험은 시드 1, 2 를 쓰므로 데이터는 101 처럼 다른 숫자로 모은다).
 
+## 15. 드론 시점 시뮬 (우리 드론에서 비행체 탐지)
+
+우리 드론(PX4)이 떠서 앞 카메라로 다른 비행체를 찾는 환경이다. 표적은 우리보다 높거나 낮게 날아서 하늘, 건물, 땅이 모두 배경이 된다.
+
+```bash
+# 탭 1: 시뮬. 켜 둔 채로 둔다
+bash scripts/run_air.sh                  # 우리 드론 고도 20m
+ALT=50 bash scripts/run_air.sh           # 고도 50m (5~120). 표적도 우리 고도에 맞춰 함께 올라간다
+
+# 탭 2: 이륙 + 탐지 + 채점. 탐지 창에서 q 를 누르면 드론이 돌아와 착륙한다
+python3 src/detect.py --model models/aircraft_2class/weights/best.pt --fly worlds/air_route.json
+```
+
+**QGC 와 함께 쓰기.** 연결 방법은 4번과 같고 (UDP 18570, 주소는 탭 1에 나오는 WSL IP), 지도에는 서울 위치로 나온다.
+
+- 자동으로 이륙한 뒤 QGC 에서 고도나 위치를 바꾸면 드론이 그대로 따른다. 이때 표적은 처음 고도에 그대로 있다
+- QGC 로 직접 이륙하려면 탭 2에서 `--fly worlds/air_route.json` 을 빼고 실행한다
+- QGC 없이도 자동 이륙은 된다
+
+표적은 `config/air.json` 에서 바꾼다. `height` 는 우리 드론보다 몇 m 위(+)/아래(-)인지다. 거리 분석(`range_report.py`)은 고정 카메라용이라
+여기서는 쓸 수 없다. 카메라는 원래 자리보다 25cm 앞에 단다. 원래 자리에서는 우리 드론의 프로펠러가 화면에 걸려 비행체로 잘못 탐지된다.
+
 ## 문제 해결
 
 | 증상 | 확인할 것 |
@@ -598,6 +620,7 @@ src/range_report.py    거리 구간별 탐지율, 탐지 한계 거리, 경보 
 src/analyze.py         신뢰도 기준별 정밀도·재현율 분석, 실행 간 비교
 src/drift.py           환경 변화 감지: 기준 만들기, 구간별 판정, 정답과 비교한 검증
 app/review.py          담당자 검토 화면
+scripts/run_air.sh     드론 시점 시뮬 실행 (월드는 make_air_world.py, 표적은 config/air.json)
 data/prepare.py        공개 데이터셋 점검·정제·분할
 data/sources.json      데이터셋 출처와 클래스 대응 규칙
 data/exclude.csv       사람이 확인해서 빼기로 한 라벨 오류 이미지

@@ -69,9 +69,9 @@ fi
 
 # 정답 센서: 탐지 결과 채점용. 문제가 생기면 GT=0 으로 끄고 실행
 if [ "${GT:-1}" = "1" ]; then
-  python3 "$REPO_DIR/scripts/gt_sensor.py" --px4-dir "$PX4_DIR"
+  python3 "$REPO_DIR/scripts/gt_sensor.py" --px4-dir "$PX4_DIR" --camera-forward "${CAMERA_FORWARD:-0}"
 else
-  python3 "$REPO_DIR/scripts/gt_sensor.py" --px4-dir "$PX4_DIR" --remove
+  python3 "$REPO_DIR/scripts/gt_sensor.py" --px4-dir "$PX4_DIR" --camera-forward "${CAMERA_FORWARD:-0}" --remove
 fi
 
 echo "WSL IP (Windows 쪽 QGC 연결용): $(hostname -I | awk '{print $1}')  포트 18570"
