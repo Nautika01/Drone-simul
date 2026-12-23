@@ -541,13 +541,16 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
             split_up += len(members)
             too_big += sum(len(part) == 1 for part in parts)
         scenes.extend(parts)
-    # 같은 장면, 같은 영상, 같은 연속 프레임 묶음 중 하나라도 겹치면 한 묶음으로 잇는다.
-    # 하나씩 덮어쓰면 두 영상에 걸친 장면에서 한쪽 프레임이 원래 영상과 떨어져 나간다
+    # 장면·영상·연속 프레임 묶음을 잇는다. 영상 하나는 반드시 통째로 같은 쪽에 간다.
+    # 여러 영상에 걸친 장면은 거의 같은 프레임끼리만 잇는다. 하늘 배경은 서로 다른 영상도 비슷해서,
+    # 느슨한 기준으로 이으면 영상 수십 개가 한 묶음이 되어 한쪽으로 쏠린다
     position = {id(it): i for i, it in enumerate(alive)}
     uf, first = UnionFind(len(alive)), {}
     for members in scenes:
-        for it in members[1:]:
-            uf.union(position[id(members[0])], position[id(it)])
+        clips = {(it["source"], it["video"] or it["sequence"]) for it in members if it["video"] or it["sequence"]}
+        for part in by_clusters(members, max_distance + 1) if len(clips) > 1 else [members]:
+            for it in part[1:]:
+                uf.union(position[id(part[0])], position[id(it)])
     for i, it in enumerate(alive):
         for kind in ("video", "sequence"):
             if it[kind]:

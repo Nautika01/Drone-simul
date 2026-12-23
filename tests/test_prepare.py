@@ -385,12 +385,15 @@ class LeaksAndWatermarks(unittest.TestCase):
                     "black_corner": False, "md5": name, "dhash": value, "status": "keep", "reason": "",
                     "dhash_var": [int(v) for v in rng.integers(0, 2 ** 63, 7)]}
         far = [int(v) for v in rng.integers(0, 2 ** 63, 5)]
-        items = [item("a1", "A", far[0]), item("a2", "A", far[1]), item("b1", "B", far[2]),
-                 item("b2", "B", far[1] ^ 0b11111111), item("alone", None, far[3])]      # a2 와 b2 는 8비트 차이
-        prepare.deduplicate(items, {"s": {"priority": 1}}, 5, 30)
-        group = {it["stem"]: it["group"] for it in items}
-        self.assertEqual(len({group[n] for n in ("a1", "a2", "b1", "b2")}), 1)
-        self.assertNotEqual(group["alone"], group["a1"])
+        for bits, joined in ((0b11111111, False), (0b111111, True)):   # a2 와 b2 의 차이: 8비트 / 6비트
+            items = [item("a1", "A", far[0]), item("a2", "A", far[1]), item("b1", "B", far[2]),
+                     item("b2", "B", far[1] ^ bits), item("alone", None, far[3])]
+            prepare.deduplicate(items, {"s": {"priority": 1}}, 5, 30)
+            group = {it["stem"]: it["group"] for it in items}
+            self.assertEqual(group["a1"], group["a2"])
+            self.assertEqual(group["b1"], group["b2"])
+            self.assertEqual(group["a1"] == group["b1"], joined)
+            self.assertNotIn(group["alone"], (group["a1"], group["b1"]))
 
     def test_stock_images_are_dropped_unless_kept(self):
         with tempfile.TemporaryDirectory() as d:
