@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
 import yaml
 
@@ -47,6 +49,23 @@ class Package(unittest.TestCase):
                 self.assertEqual(zf.read("set_v2/external_test.txt").decode(), "./images/test/e.png\n")
                 self.assertIn("https://universe.roboflow.com/", zf.read("set_v2/README.md").decode())
             self.assertFalse(list((Path(d) / "out").glob("*.part")))
+
+    def test_documents_go_in_only_when_numbers_match(self):
+        boxes = {"train": {"fixed_wing": 1, "multirotor": 0}, "val": {"fixed_wing": 0, "multirotor": 1},
+                 "test": {"fixed_wing": 0, "multirotor": 1}}
+        for images, included in (({"train": 1, "val": 1, "test": 2}, True), ({"train": 9, "val": 1, "test": 2}, False)):
+            with tempfile.TemporaryDirectory() as d:
+                folder = Path(d) / "docs" / "set_v2"
+                (folder / "figures").mkdir(parents=True)
+                (folder / "PROCESS.md").write_text("x")
+                (folder / "figures" / "a.png").write_bytes(b"x")
+                (folder / "stats.json").write_text(json.dumps({"images": images, "boxes": boxes}))
+                with mock.patch.object(package, "DOCS", Path(d) / "docs"):
+                    target = package.build(self.dataset(Path(d)), Path(d) / "out")
+                names = set(zipfile.ZipFile(target).namelist())
+                for name in ("PROCESS.md", "figures/a.png", "exclude.csv"):
+                    self.assertEqual(f"set_v2/{name}" in names, included)
+                self.assertNotIn("set_v2/stats.json", names)
 
     def test_broken_dataset_is_refused(self):
         for damage in (lambda r: (r / "images/train/a.b.jpg").unlink(), lambda r: (r / "labels/val/c.txt").unlink(),

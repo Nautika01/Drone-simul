@@ -21,6 +21,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 SOURCES = Path(__file__).resolve().parent / "sources.json"
+EXCLUDE = Path(__file__).resolve().parent / "exclude.csv"
+DOCS = REPO / "docs"
 SPLITS = {"train": "학습", "val": "검증", "test": "시험"}
 
 
@@ -55,7 +57,24 @@ def check(root: Path, rows: list[dict], n_classes: int) -> tuple[list[str], dict
     return problems, stats
 
 
-def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: dict, external: int) -> str:
+def documents(name: str, names: list[str], stats: dict) -> dict[str, Path]:
+    """docs/<데이터셋 이름>/ 의 설명 문서. 문서에 적힌 장수와 실제 데이터가 다르면 틀린 문서이므로 넣지 않는다."""
+    folder = DOCS / name
+    if not (folder / "stats.json").is_file():
+        return {}
+    said = json.loads((folder / "stats.json").read_text(encoding="utf-8"))
+    actual = {"images": {s: stats[s]["images"] for s in SPLITS},
+              "boxes": {s: {n: stats[s][f"box{i}"] for i, n in enumerate(names)} for s in SPLITS}}
+    if any(said[key] != actual[key] for key in actual):
+        print(f"  [주의] docs/{name} 의 설명 문서와 실제 장수가 달라 문서를 넣지 않습니다.\n"
+              f"         문서: {said['images']}\n         실제: {actual['images']}")
+        return {}
+    return {p.relative_to(folder).as_posix(): p for p in sorted(folder.rglob("*"))
+            if p.is_file() and p.name != "stats.json"}
+
+
+def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: dict, external: int,
+           docs: dict) -> str:
     ko = {"fixed_wing": "고정익형 (VTOL 포함)", "multirotor": "멀티콥터", "vtol": "VTOL"}
     lines = [f"# {name}", "", f"비행체 탐지용 데이터셋 (YOLO 형식). 만든 날: {date.today()}", "",
              "## 바로 학습하기", "", "압축을 푼 폴더에서 실행한다.", "", "```bash", "pip install ultralytics",
@@ -66,6 +85,10 @@ def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: 
     if external:
         lines += [f"시험용 가운데 {external}장은 학습에 쓰지 않은 다른 데이터셋에서 왔다. 따로 채점하려면:", "", "```bash",
                   "yolo detect val data=data_external.yaml model=runs/detect/train/weights/best.pt", "```", ""]
+    if "PROCESS.md" in docs:
+        lines += ["## 문서", "", "- [PROCESS.md](PROCESS.md): 어디서 받았는지, 어떻게 정제했는지, 눈으로 판단한 근거",
+                  "- [EDA.md](EDA.md): 클래스, 박스 크기, 해상도 분포와 학습할 때 주의할 점",
+                  "- `exclude.csv`: 눈으로 보고 뺀 이미지와 이미지별 판단 근거", ""]
     lines += ["## 구성", "", "| 번호 | 클래스 | 뜻 |", "|---|---|---|"]
     lines += [f"| {i} | {n} | {ko.get(n, n)} |" for i, n in enumerate(names)]
     lines += ["", "| 분할 | 이미지 | 배경 | " + " | ".join(f"{n} 이미지 / 박스" for n in names) + " |",
@@ -85,7 +108,7 @@ def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: 
               "- 여객기·전투기 같은 유인 항공기는 뺐다. 이 데이터로 학습한 모델은 유인 항공기를 드론으로 잘못 알릴 수 있다.",
               "- 새처럼 헷갈리기 쉬운 배경이 거의 없어 오탐이 날 수 있다.",
               "- 멀리 작게 찍힌 고정익형이 적다. 외부 시험용에는 작은 표적이 없어, 그 점수는 먼 거리 성능의 근거가 아니다.",
-              "- 라벨은 의심되는 것만 골라 사람이 확인했다. 남은 이미지에도 오류가 있을 수 있다.", "",
+              "- 라벨은 의심되는 것을 골라 확인했다. 남은 이미지에도 오류가 있을 수 있다.", "",
               "## 출처", "", "| 데이터셋 | 이미지 | 라이선스 | 주소 |", "|---|---|---|---|"]
     for key, n in Counter(r["source"] for r in rows).most_common():
         info = sources.get(key, {})
@@ -108,9 +131,10 @@ def build(root: Path, out_dir: Path) -> Path:
     sources = json.loads(SOURCES.read_text(encoding="utf-8"))["sources"]
     outside = sorted(r["output_file"] for r in rows
                      if r["split"] == "test" and sources.get(r["source"], {}).get("role") == "test")
+    docs = documents(root.name, names, stats)
     classes = "names:\n" + "".join(f"  {i}: {n}\n" for i, n in enumerate(names))
     texts = {"data.yaml": "train: images/train\nval: images/val\ntest: images/test\n" + classes,
-             "README.md": readme(root.name, names, stats, rows, sources, len(outside))}
+             "README.md": readme(root.name, names, stats, rows, sources, len(outside), docs)}
     if outside:
         texts["external_test.txt"] = "".join(f"./images/test/{n}\n" for n in outside)
         texts["data_external.yaml"] = "train: images/train\nval: external_test.txt\n" + classes
@@ -123,6 +147,10 @@ def build(root: Path, out_dir: Path) -> Path:
         for name in ("manifest.csv", "report.md"):
             if (root / name).is_file():
                 zf.write(root / name, f"{root.name}/{name}")
+        for name, path in docs.items():
+            zf.write(path, f"{root.name}/{name}")
+        if docs and EXCLUDE.is_file():
+            zf.write(EXCLUDE, f"{root.name}/exclude.csv")
         for r in rows:
             for kind, file in (("images", r["output_file"]), ("labels", Path(r["output_file"]).stem + ".txt")):
                 zf.write(root / kind / r["split"] / file, f"{root.name}/{kind}/{r['split']}/{file}")
