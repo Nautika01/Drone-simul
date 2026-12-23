@@ -79,12 +79,10 @@ class PrepareEndToEnd(unittest.TestCase):
                      main / "train" / "images" / "copy_of_img000_jpg.rf.aaaa.jpg")           # 완전 중복
         (main / "train" / "labels" / "copy_of_img000_jpg.rf.aaaa.txt").write_text("0 " + BOX)
         add(main, "valid", "resized_img000_jpg.rf.bbbb", cv2.resize(base, (320, 240)), "0 " + BOX)  # 비슷한 이미지
-        add(main, "train", "bad_class_jpg.rf.cccc", picture(100), "7 " + BOX)                 # 없는 클래스 번호
         add(main, "train", "zero_area_jpg.rf.dddd", picture(101), "0 0.5 0.5 0.0 0.2\n1 " + BOX)  # 넓이 0 + 정상
         add(main, "train", "polygon_jpg.rf.eeee", picture(102), "2 0.2 0.2 0.6 0.2 0.6 0.5 0.2 0.5\n")  # 다각형
         add(main, "train", "no_label_jpg.rf.ffff", picture(103), None)                        # 라벨 파일 없음
         add(main, "train", "tiny_jpg.rf.1111", picture(104), "0 0.5 0.5 0.004 0.004\n")       # 너무 작은 박스
-        add(main, "train", "background_jpg.rf.2222", picture(105), "")                        # 배경(빈 라벨)
         (main / "train" / "images" / "broken_jpg.rf.3333.jpg").write_bytes(b"not an image")   # 깨진 파일
         (main / "train" / "labels" / "broken_jpg.rf.3333.txt").write_text("0 " + BOX)
         with zipfile.ZipFile(zips / "Drone.v1i.yolov8.zip", "w") as zf:                        # zip 으로 넣는다
@@ -101,6 +99,9 @@ class PrepareEndToEnd(unittest.TestCase):
         shutil.copy2(main / "valid" / "images" / "img001_jpg.rf.00000001.jpg",
                      fpv / "train" / "images" / "stolen_jpg.rf.9999.jpg")                     # 다른 출처와 중복
         (fpv / "train" / "labels" / "stolen_jpg.rf.9999.txt").write_text("0 " + BOX)
+
+        add(fpv, "train", "bad_class_jpg.rf.cccc", picture(100), "7 " + BOX)                  # 없는 클래스 번호
+        add(fpv, "train", "background_jpg.rf.2222", picture(105), "")                         # 배경(빈 라벨)
 
         # --- Letspro: 외부 시험용. Single-Rotor 는 버리는 클래스
         lets = zips / "letspro_unzipped"
@@ -282,7 +283,8 @@ class FlipsAndSchemes(unittest.TestCase):
         for clump in range(100):
             for k, mask in enumerate(masks):
                 items.append({"source": "s", "path": f"c{clump}_{k}.jpg", "w": 640, "h": 480,
-                              "stem": f"c{clump:03d}_{k}", "video": None, "md5": f"{clump}-{k}",
+                              "stem": f"c{clump:03d}_{k}", "video": None, "sequence": None,
+                              "black_corner": False, "md5": f"{clump}-{k}",
                               "dhash": base ^ mask, "dhash_var": [rng.getrandbits(64) for _ in range(7)],
                               "status": "keep", "reason": ""})
             flip = 0
@@ -312,6 +314,147 @@ class FlipsAndSchemes(unittest.TestCase):
         self.assertEqual(len(set(turned)), 5)
         self.assertEqual(turned[5], turned[0])
         self.assertEqual(turned[6], turned[1])
+
+
+class LeaksAndWatermarks(unittest.TestCase):
+    """이름으로만 알 수 있는 사본·연속 프레임과 스톡 사진 워터마크."""
+
+    @staticmethod
+    def stock(image: np.ndarray) -> np.ndarray:
+        """아래에 흰 띠와 가운데 작은 글자를 붙인다."""
+        out = image.copy()
+        h, w = out.shape[:2]
+        top = int(h * 0.93)
+        out[top:] = 255
+        cv2.putText(out, "stockphoto.example - 123456789", (int(w * 0.27), int(h * 0.98)),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (60, 60, 60), 2, cv2.LINE_AA)
+        return out
+
+    def run_on(self, tmp: Path, **extra) -> tuple[dict, list[dict]]:
+        args = types.SimpleNamespace(**(dict(
+            zips=str(tmp / "zips"), out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
+            near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
+            review_samples=4, seed=0) | extra))
+        summary = prepare.run(args)
+        with (tmp / "out" / "manifest.csv").open(encoding="utf-8-sig") as f:
+            return summary, list(csv.DictReader(f))
+
+    def test_tilted_copies_keep_the_clean_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            fpv = tmp / "zips" / "fpv"
+            data_yaml(fpv, "fpv-drone-dataset", ["Drone"])
+            for i in range(40):
+                image = np.maximum(picture(1000 + i), 40)
+                h, w = image.shape[:2]
+                # 이름순으로 앞에 오는 쪽을 기울인 사본으로 두어, 이름순이 아니라 깨끗한 쪽이 남는지 본다
+                turn = cv2.getRotationMatrix2D((w / 2, h / 2), 14, 1.0)
+                add(fpv, "train", f"{i:03d}_jpg.rf.0a{i:04x}", cv2.warpAffine(image, turn, (w, h)), "0 " + BOX)
+                add(fpv, "test", f"{i:03d}_jpg.rf.0b{i:04x}", image, "0 " + BOX)
+            summary, rows = self.run_on(tmp)
+            self.assertEqual(summary["kept"], 40)
+            self.assertTrue(all(".rf.0b" in r["original_file"] for r in rows if r["status"] == "keep"))
+            self.assertGreater(summary["dropped"]["same_name_copy"], 30)
+
+    def test_same_name_is_not_a_copy_in_other_sources(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main = tmp / "zips" / "main"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            for i in range(3):
+                add(main, "train", f"images_jpg.rf.{i:04x}", picture(1100 + i), "0 " + BOX)
+            self.assertEqual(self.run_on(tmp)[0]["kept"], 3)
+
+    def test_unmarked_sequences_stay_in_one_split(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            fpv = tmp / "zips" / "fpv"
+            data_yaml(fpv, "fpv-drone-dataset", ["Drone"])
+            for i in range(60):
+                name = ("video17", "tello", "video18")[i % 3]
+                add(fpv, "train", f"{name}_{i:04d}_JPEG_jpg.rf.{i:04x}", picture(1200 + i), "0 " + BOX)
+            summary, rows = self.run_on(tmp)
+            self.assertEqual(summary["kept"], 60)                  # 묶기만 하고 솎아내지는 않는다
+            for name in ("video17", "video18", "tello"):
+                self.assertEqual(len({r["split"] for r in rows if r["original_file"].startswith(name)}), 1, name)
+            self.assertEqual(summary["same_origin_in_train"], {"val": 0, "test": 0})
+
+    def test_scene_across_two_videos_keeps_both_videos_whole(self):
+        rng = np.random.default_rng(5)
+        def item(name, video, value):
+            return {"source": "s", "path": name, "w": 640, "h": 480, "stem": name, "video": video, "sequence": None,
+                    "black_corner": False, "md5": name, "dhash": value, "status": "keep", "reason": "",
+                    "dhash_var": [int(v) for v in rng.integers(0, 2 ** 63, 7)]}
+        far = [int(v) for v in rng.integers(0, 2 ** 63, 5)]
+        for bits, joined in ((0b11111111, False), (0b111111, True)):   # a2 와 b2 의 차이: 8비트 / 6비트
+            items = [item("a1", "A", far[0]), item("a2", "A", far[1]), item("b1", "B", far[2]),
+                     item("b2", "B", far[1] ^ bits), item("alone", None, far[3])]
+            prepare.deduplicate(items, {"s": {"priority": 1}}, 5, 30)
+            group = {it["stem"]: it["group"] for it in items}
+            self.assertEqual(group["a1"], group["a2"])
+            self.assertEqual(group["b1"], group["b2"])
+            self.assertEqual(group["a1"] == group["b1"], joined)
+            self.assertNotIn(group["alone"], (group["a1"], group["b1"]))
+
+    def test_stock_images_are_dropped_unless_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main = tmp / "zips" / "main"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            for i in range(5):
+                add(main, "train", f"plain{i}_jpg.rf.{i:04x}", picture(1300 + i), "0 " + BOX)
+                add(main, "train", f"stock{i}_jpg.rf.{i:04x}", self.stock(picture(1400 + i)), "0 " + BOX)
+            product = np.full((480, 640, 3), 255, np.uint8)        # 흰 배경 상품 사진은 워터마크가 아니다
+            cv2.rectangle(product, (40, 100), (600, 470), (50, 50, 50), 6)
+            add(main, "train", "product_jpg.rf.0", product, "0 " + BOX)
+            summary, rows = self.run_on(tmp)
+            self.assertEqual(summary["dropped"], {"stock_watermark": 5})
+            self.assertTrue(all(r["original_file"].startswith("stock") for r in rows if r["status"] == "drop"))
+            self.assertEqual(self.run_on(tmp, keep_stock=True)[0]["kept"], 11)
+            add(main, "train", "city-park-2016-260nw-438993364_jpg.rf.9", picture(1450), "0 " + BOX)   # 띠가 안 보여도 이름으로
+            self.assertEqual(self.run_on(tmp)[0]["dropped"], {"stock_watermark": 6})
+
+    def test_unlabeled_aircraft_are_not_used_as_background(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main, fpv = tmp / "zips" / "main", tmp / "zips" / "fpv"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            data_yaml(fpv, "fpv-drone-dataset", ["Drone"])
+            add(main, "train", "drone_jpg.rf.0", picture(1500), "0 " + BOX)
+            add(main, "train", "airliner_jpg.rf.1", picture(1501), "")
+            add(fpv, "train", "ground_jpg.rf.0", picture(1502), "")                # 진짜 배경은 남긴다
+            add(fpv, "train", "plane-video_001_jpg.rf.1", picture(1503), "")
+            summary, rows = self.run_on(tmp)
+            self.assertEqual(summary["dropped"], {"unlabeled_aircraft": 2})
+            self.assertEqual({r["original_file"][:5] for r in rows if r["status"] == "keep"}, {"drone", "groun"})
+
+    def test_excluded_image_is_not_replaced_by_its_copy(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            main = tmp / "zips" / "main"
+            data_yaml(main, "drone-tbxzo", ["Multi-Rotor-Drone"])
+            add(main, "train", "bad_jpg.rf.0", picture(1600), "0 " + BOX)
+            add(main, "train", "small_jpg.rf.1", cv2.resize(picture(1600), (320, 240)), "0 " + BOX)
+            add(main, "train", "good_jpg.rf.2", picture(1601), "0 " + BOX)
+            listing = tmp / "exclude.csv"
+            listing.write_text("source,original_file,reason\ndrone-tbxzo,bad_jpg.rf.0.jpg,클래스 오류\n", encoding="utf-8")
+            summary, rows = self.run_on(tmp, exclude=str(listing))
+            self.assertEqual([r["original_file"] for r in rows if r["status"] == "keep"], ["good_jpg.rf.2.jpg"])
+            self.assertEqual(summary["dropped"], {"near_duplicate": 1, "manual_exclude": 1})
+
+    def test_shipped_exclusion_list_is_valid(self):
+        sources = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))["sources"]
+        listed = prepare.load_exclusions(prepare.EXCLUDE)
+        self.assertEqual(len(listed), 75)
+        with prepare.EXCLUDE.open(encoding="utf-8", newline="") as f:
+            self.assertTrue(all(row["reason"] and row["evidence"] for row in csv.DictReader(f)))      # 근거 없이 빼지 않는다
+        self.assertTrue(all(sources[s]["role"] == "train" for s, _ in listed))
+
+    def test_external_test_source_is_left_alone(self):
+        sources = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))["sources"]
+        for key, spec in sources.items():
+            if spec["role"] == "test":                             # 예전 점수와 계속 비교할 수 있어야 한다
+                self.assertFalse(spec.get("drop_stock_bar") or spec.get("drop_empty") or spec.get("same_name_is_copy"), key)
 
 
 class PrepareUnits(unittest.TestCase):

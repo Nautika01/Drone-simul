@@ -1,0 +1,76 @@
+source,original_file,reason,evidence
+drone-tbxzo,00780_jpg.rf.3982b4781752558f5c820b79a7ff8125.jpg,클래스 오류,날개폭이 긴 고정익 기체인데 멀티콥터로 표시됨
+drone-tbxzo,01268_jpg.rf.89e471bf4422e95d6fcdcfc3d7bf37f2.jpg,클래스 오류,위 사진과 같은 고정익 기체를 뒤집은 것. 멀티콥터로 표시됨
+uav-1xjsf,1355_jpeg.rf.40b7b5dc5e5872e0f1a6775055e0605e.jpg,클래스 오류,날개 없이 팔 끝에 프로펠러가 달린 멀티콥터인데 고정익으로 표시됨
+drone-tbxzo,00007_jpg.rf.e7ec74134a10dc041810417263c2d39f.jpg,클래스 오류,날개가 있는 배송용 VTOL. 2종 기준으로는 고정익형인데 멀티콥터로 표시됨
+drone-tbxzo,00012_jpg.rf.a6b6b54d17ee0e3be5938809c49d8fda.jpg,클래스 오류,날개가 있는 배송용 VTOL. 2종 기준으로는 고정익형인데 멀티콥터로 표시됨
+uav-1xjsf,1384_jpeg.rf.ee341c43e15dd5de2d24cc7c2e7e7cdf.jpg,클래스 오류,날개 없는 멀티콥터인데 고정익으로 표시됨
+uav-1xjsf,979_jpeg.rf.f057d9552005310a7c6f973de2ba62f1.jpg,클래스 오류,소방차 위를 나는 멀티콥터인데 고정익으로 표시됨
+uav-1xjsf,1714_jpeg.rf.a4b81be12eb1bfb59410157316deb02e.jpg,라벨 누락,두 장을 붙인 그림에서 왼쪽 기체에 라벨 없음
+fpv-drone-dataset,4364_jpg.rf.4c0a886f3336dc3eeae20ee21a9d3480.jpg,라벨 누락,포스터 속 고정익 기체들에 라벨 없음
+uav-1xjsf,1713_jpeg.rf.08fcf8d2c2941177e671d690cc4099fc.jpg,라벨 누락,같은 기체 사진 여러 장 중 하나만 라벨
+uav-1xjsf,1858_jpeg.rf.cbcad2e774d1dc11c5c0ecc98d7a01be.jpg,라벨 누락,오른쪽 멀티콥터에 라벨 없음
+drone-tbxzo,00121_jpg.rf.5a6b4a8b885c7687b211d0c7cb5d4f29.jpg,라벨 누락,아래쪽 접힌 드론에 라벨 없음
+drone-tbxzo,04398_jpg.rf.9d348f380bb552f92db791b8624a00db.jpg,라벨 누락,왼쪽 보호망 드론에 라벨 없음
+uav-1xjsf,1863_jpeg.rf.09582cdf6d2d7657fd5e84672551105b.jpg,라벨 누락,오른쪽 멀티콥터에 라벨 없음
+uav-1xjsf,1728_jpeg.rf.5a339f928aa18fe7cfb9f23b84276062.jpg,라벨 누락,왼쪽 주황색 기체에 라벨 없음
+uav-1xjsf,1720_jpeg.rf.1d951e87584eacd886dfd1bd1c2560ab.jpg,라벨 누락,바닥에 놓인 여러 대 중 한 대만 라벨
+uav-1xjsf,1872_jpeg.rf.ab26815b8cf9c359b1aacd36fc8a67e4.jpg,라벨 누락,기체 6대 중 1대만 라벨
+uav-1xjsf,1358_jpeg.rf.13fc65645a174d508f922d73611adb72.jpg,라벨 누락,여러 기체 그림 중 하나만 라벨
+fpv-drone-dataset,video18_255_JPEG_jpg.rf.7125c1e9585bd01de1de2f1bcc3e6dd3.jpg,라벨 누락,화면 오른쪽 두 번째 드론에 라벨 없음
+uav-1xjsf,1335_jpeg.rf.83694d1c1d32113be9cb2efebfd585c1.jpg,라벨 누락,하늘의 두 대 중 한 대만 라벨
+uav-1xjsf,1876_jpeg.rf.f16d11373a999a9e30c26b86224962c0.jpg,라벨 누락,나란히 선 두 대 중 한 대만 라벨
+uav-1xjsf,1107_jpeg.rf.25b393fe100338d44c861e77914df6a9.jpg,라벨 누락,오른쪽 비행 사진의 기체에 라벨 없음
+uav-1xjsf,1333_jpeg.rf.c4c1312460d27d83d41a1a89ba1fe1a2.jpg,라벨 누락,하늘의 두 대 중 한 대만 라벨
+uav-1xjsf,1943_jpeg.rf.94f2b6df9624fc7e74e023fc7748e310.jpg,라벨 누락,바닥의 세 대 중 한 대만 라벨
+drone-tbxzo,00389_jpg.rf.e76f8b5ec70aa4c124496c743d724099.jpg,라벨 누락,아래쪽 고정익 무인기 두 대에 라벨 없음
+drone-tbxzo,images83_jpg.rf.4e36a1aed8643f7f2c8f013cbb86e514.jpg,라벨 누락,세 대 중 주황색 한 대만 라벨
+uav-1xjsf,968_jpeg.rf.7855772e15957301b9140bce4ba92f96.jpg,라벨 누락,위쪽의 다른 비행기에 라벨 없음
+uav-1xjsf,1921_jpeg.rf.33535607ac0355bb04752eac9bae9753.jpg,라벨 누락,오른쪽 멀티콥터에 라벨 없음
+uav-1xjsf,1706_jpeg.rf.0cf0280b653d18b21f189d57df155bb1.jpg,라벨 누락,네 대 중 한 대만 라벨
+uav-1xjsf,1782_jpeg.rf.0d6fff5c9548db9224e04fdadfc4df2a.jpg,라벨 누락,두 대 중 한 대만 라벨
+uav-1xjsf,1467_jpeg.rf.510e21485f93911e2a58047b1afc0504.jpg,라벨 누락,세 대 중 한 대만 라벨
+uav-1xjsf,1383_jpeg.rf.80688bed5c7c62bf7f7ad6c83abf2bed.jpg,클래스 오류,노을 앞의 멀티콥터(팔마다 프로펠러). 고정익으로 표시됨
+uav-1xjsf,1403_jpeg.rf.221595a42b63049bae365c9beba5f85b.jpg,클래스 오류,노을 앞을 나는 접이식 쿼드콥터. 고정익으로 표시됨
+uav-1xjsf,1884_jpeg.rf.44310dd943ad6d250fd1f16b357a915e.jpg,클래스 오류,농약을 뿌리는 멀티콥터. 고정익으로 표시됨
+uav-1xjsf,966_jpeg.rf.4244e1398cd946d68ab26852f9bb6d8c.jpg,클래스 오류,밭 위의 다리 긴 멀티콥터. 고정익으로 표시됨
+uav-1xjsf,1354_jpeg.rf.9b8af49eb605e2f3b85cc54aa33051ce.jpg,유인 항공기,항공사 도색과 객실 창문이 있는 쌍발 여객기
+uav-1xjsf,971_jpeg.rf.16662014965020461f890e2fb95be5c2.jpg,유인 항공기,항공사 도색과 객실 창문이 있는 쌍발 여객기
+uav-1xjsf,1386_jpeg.rf.5874cbf1aa5d4aa0bee02f803c25b8d7.jpg,유인 항공기,공항 탑승구에 늘어선 대형 여객기들을 위에서 찍은 사진
+uav-1xjsf,1396_jpeg.rf.121e9dbe50143727d58941ff76dfedbe.jpg,유인 항공기,SR-71 정찰기(유인). 납작한 동체와 양 날개의 큰 엔진으로 식별
+uav-1xjsf,1537_jpeg.rf.0e12cbae1aeb7b1a02254d53574174eb.jpg,유인 항공기,Tu-95 폭격기(유인). 뒤로 젖힌 날개와 프로펠러 엔진 4개로 식별
+uav-1xjsf,1547_jpeg.rf.7c2d7ac10a140a9e6f98cfacf68034c6.jpg,유인 항공기,스핏파이어 전투기(유인). 타원형 날개와 영국 공군 표식으로 식별
+uav-1xjsf,1748_jpeg.rf.2a8d0288cfe53e15d9bbafbae833f43c.jpg,유인 항공기,B-2 폭격기(유인). 꼬리 없는 전익기 모양과 톱니형 뒷전으로 식별
+uav-1xjsf,1813_jpeg.rf.5e7e3e0e5d632fef64c52a426db855a0.jpg,유인 항공기,조종석 창문이 뚜렷한 단발 경비행기
+uav-1xjsf,1056_jpeg.rf.de6d2a337c311cfbeb660e2c9b32833d.jpg,유인 항공기,탈 수 있는 조종실 문이 열려 있는 경비행기
+uav-1xjsf,1019_jpeg.rf.7060997d4e761199aa52d0727ba568d1.jpg,유인 항공기,잔디밭에 여러 대가 서 있는 경비행기. 조종석 창문이 보임
+uav-1xjsf,1069_jpeg.rf.441f6693f36b53ab314ff17940874aca.jpg,유인 항공기,비행장 잔디밭에 줄지어 선 경비행기
+uav-1xjsf,1036_jpeg.rf.2bca0fa48b154223bc672b6b4d6c4ed6.jpg,유인 항공기,활주로 숫자 09 와 크기를 견주면 날개폭이 수 m 이상인 경비행기
+uav-1xjsf,1037_jpeg.rf.fb9192c8cbc55400257e91682c95d596.jpg,유인 항공기,"위 사진과 같은 활주로, 같은 비행기"
+uav-1xjsf,581_jpeg.rf.4dbdbd5ac412bf47c04f7a53f7196588.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,582_jpeg.rf.10b85232e957332cd7e1cba02b686d64.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,583_jpeg.rf.676c1d79e9d1ef72628db57cac5c0b1e.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,584_jpeg.rf.34aaecdb9acdded373c3807e9045a76d.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,585_jpeg.rf.30c509bab3d2adabc506504d78ebd49f.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,587_jpeg.rf.389a3205da9de0bd56c6928f5db35ea5.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,588_jpeg.rf.087549cb5c4c04781fadd1ef35ca4261.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,589_jpeg.rf.6503dab49e2ba384c492bb0bc49be5fb.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,591_jpeg.rf.2d17a9c89cd7024a6547e771bd33106b.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,603_jpeg.rf.2f9514f538684ca00a970064aa10f3a6.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,604_jpeg.rf.729617ce300a0b7854c9cd6bf414b52b.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,605_jpeg.rf.0259c829f394423ee8faec2ad43efd2e.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,606_jpeg.rf.73febaedd6c6efaa3d812f0eb2887c28.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,607_jpeg.rf.c5effe04f4e6097a7a2615beac4819ba.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,608_jpeg.rf.a8515bd4a7d8237efa52b57cb148c3ca.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,609_jpeg.rf.5ab8ff005767bd46149ec22b0317d15b.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,610_jpeg.rf.25e35468bc1fa7cf01c578c5f98aec24.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,611_jpeg.rf.15c6286a082579eb6cdca4727aa01419.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,612_jpeg.rf.7507478663256c170bafd86c469a2cbb.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,614_jpeg.rf.4b3e793c9ed8a63e0d6c00b874c7d882.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,615_jpeg.rf.bae297b5e0a3975fd0aec4aac5752d75.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,629_jpeg.rf.17ca7469cc793dbc5471c83c7ed27540.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,630_jpeg.rf.9bf13d9da8714301ea9cf765966ec0cd.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,634_jpeg.rf.842f3d84b1c97cae219267a04137fae4.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,635_jpeg.rf.1670c1654bf291dd72e5b06a78802146.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,636_jpeg.rf.3e2218662a809955f86f0dfeb15389bc.jpg,유인 항공기,사람이 타는 조종석 덮개(캐노피)가 있는 전익기 영상의 프레임
+uav-1xjsf,599_jpeg.rf.40878a7a8fdcde69f2e43621eacbdbfe.jpg,유인 항공기,"흐려서 이 한 장으로는 알 수 없지만, 앞뒤 번호와 같은 영상의 같은 기체"

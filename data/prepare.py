@@ -37,14 +37,18 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = Path(__file__).resolve().parent / "sources.json"
+EXCLUDE = Path(__file__).resolve().parent / "exclude.csv"
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SPLIT_ALIASES = {"train": "train", "valid": "val", "val": "val", "test": "test"}
 VIDEO_PATTERN = re.compile(r"^(?P<video>.+?)[_.-](?:mp4|mov|avi|mkv|webm|m4v)[-_]?(?P<frame>\d+)", re.I)
+STOCK_NAME = re.compile(r"-\d{3}nw-\d{5,}")
 SIZE_BUCKETS = [("작음(<32px)", 0, 32), ("중간(32~96px)", 32, 96), ("큼(>=96px)", 96, 10 ** 9)]
 REASON_KO = {"label_file_missing": "라벨 파일 없음", "only_unmapped_classes": "대응 안 되는 클래스만 있음",
              "contains_unmapped_class": "대응 안 되는 클래스가 섞여 있음", "exact_duplicate": "완전히 같은 파일",
              "near_duplicate": "거의 같은 이미지", "flipped_duplicate": "뒤집거나 돌린 같은 이미지",
-             "video_frame_thinned": "영상 프레임 솎아냄",
+             "video_frame_thinned": "영상 프레임 솎아냄", "same_name_copy": "원본 이름이 같은 사본",
+             "stock_watermark": "스톡 사진", "unlabeled_aircraft": "라벨 없는 유인 항공기",
+             "manual_exclude": "눈으로 확인해서 제외",
              "only_tiny_boxes": "너무 작은 박스만 있음"}
 
 
@@ -71,6 +75,42 @@ def video_group(stem: str) -> str | None:
     """영상에서 뽑은 프레임이면 영상 이름을 돌려준다 (예: 'flight1_mp4-0034' -> 'flight1')."""
     m = VIDEO_PATTERN.match(stem)
     return m.group("video") if m else None
+
+
+def sequence_name(stem: str, prefixes: list[str]) -> str | None:
+    """확장자 표시가 없는 연속 프레임이면 묶음 이름을 돌려준다 (예: 'video17_0100_JPEG' -> 'video17').
+
+    prefixes 는 설정(sequence_names)에 적은 정규식이다. 이름만 보고는 영상인지 알 수 없으므로 사람이 확인한 것만 적는다.
+    """
+    for prefix in prefixes:
+        m = re.match(rf"({prefix})[_-]\d+", stem, re.I)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+THUMB = (240, 180)
+
+
+def has_black_corner(thumb: np.ndarray) -> bool:
+    """모서리가 검은가. 기울인 증강본의 빈자리를 찾는 용도이며, 어두운 사진도 걸리므로 이것만으로 지우지는 않는다."""
+    dark, s = thumb.max(axis=2), 7
+    return any(np.median(c) < 14 for c in (dark[:s, :s], dark[:s, -s:], dark[-s:, :s], dark[-s:, -s:]))
+
+
+def has_stock_bar(thumb: np.ndarray) -> bool:
+    """맨 아래에 스톡 사진 사이트의 흰 띠와 작은 글자가 있는가 (THUMB 크기의 컬러 이미지).
+
+    흰 배경의 상품 사진도 아래쪽이 희기 때문에, 띠의 양 끝이 비어 있거나(글자가 가운데에만 있음)
+    띠 바로 위가 희지 않을 때만 워터마크로 본다.
+    """
+    gray = cv2.cvtColor(thumb, cv2.COLOR_BGR2GRAY)
+    bar = gray[169:]
+    if not (0.70 < (bar > 225).mean() < 0.905 and 0.02 < (bar < 170).mean() < 0.12):
+        return False
+    white = gray[170:] > 215
+    empty_ends = white[:, :18].mean() > 0.97 and white[:, -18:].mean() > 0.97
+    return bool(empty_ends or (gray[153:163] > 225).mean() < 0.5)
 
 
 def dhash(gray: np.ndarray) -> int:
@@ -266,8 +306,11 @@ def scan_source(root: Path, config: dict, assign: dict | None = None) -> tuple[d
         boxes, label_issues = read_labels(label_path, len(meta["names"]))
         issues.update(label_issues)
         stem = original_stem(image_path.name)
+        thumb = cv2.resize(image, THUMB, interpolation=cv2.INTER_AREA)
         items.append({"source": project, "path": image_path, "orig_split": split, "w": w, "h": h,
                       "stem": stem, "video": video_group(stem),
+                      "sequence": sequence_name(stem, info.get("sequence_names") or []),
+                      "black_corner": has_black_corner(thumb), "stock_bar": has_stock_bar(thumb),
                       "md5": hashlib.md5(image_path.read_bytes()).hexdigest(),
                       "dhash": dhash(gray), "dhash_var": dhash_variants(gray),
                       "raw_boxes": boxes, "label_missing": bool(label_issues["label_file_missing"]),
@@ -347,6 +390,52 @@ def drop_tiny_boxes(items: list[dict], min_px: float) -> int:
     return removed
 
 
+def drop_stock_images(items: list[dict], infos: dict) -> None:
+    """설정에 drop_stock_bar 를 켠 출처에서 스톡 사진을 뺀다.
+
+    아래쪽 워터마크 띠로 찾고, 돌리거나 기울여서 띠가 옆이나 위로 간 사본은 파일 이름으로 찾는다
+    (스톡 사이트에서 받은 미리보기는 '...-260nw-123456789' 꼴의 이름이다).
+    """
+    for it in items:
+        stock = it["stock_bar"] or STOCK_NAME.search(it["stem"])
+        if it["status"] == "keep" and stock and infos[it["source"]].get("drop_stock_bar"):
+            it["status"], it["reason"] = "drop", "stock_watermark"
+
+
+def drop_unlabeled_aircraft(items: list[dict], infos: dict) -> None:
+    """라벨이 빈 '배경'이 실제로는 유인 항공기 사진인 출처를 정리한다.
+
+    멀리서는 고정익 드론과 모양이 비슷해서, 배경으로 가르치면 진짜 드론까지 놓치게 된다.
+    설정에서 drop_empty 는 라벨이 빈 이미지를 모두, drop_names 는 이름이 그렇게 시작하는 이미지를 뺀다.
+    """
+    for it in items:
+        info = infos[it["source"]]
+        named = any(it["stem"].lower().startswith(p.lower()) for p in info.get("drop_names") or [])
+        if it["status"] == "keep" and (named or (info.get("drop_empty") and not it["raw_boxes"])):
+            it["status"], it["reason"] = "drop", "unlabeled_aircraft"
+
+
+def load_exclusions(path: Path) -> set[tuple[str, str]]:
+    """사람이 보고 빼기로 한 이미지 목록 (source, original_file). 파일이 없으면 빈 목록."""
+    if not path.is_file():
+        return set()
+    with path.open(encoding="utf-8-sig", newline="") as f:
+        return {(row["source"], row["original_file"]) for row in csv.DictReader(f)}
+
+
+def drop_excluded(items: list[dict], excluded: set[tuple[str, str]]) -> int:
+    """제외 목록의 이미지를 뺀다. 중복 제거 뒤에 불러야 한다: 먼저 빼면 같은 오류가 있는 사본이 대신 남는다.
+
+    목록에는 있는데 남은 이미지 중에 없는 것의 수를 돌려준다 (정제 규칙이 바뀌어 다른 사본이 남았을 수 있다).
+    """
+    found = 0
+    for it in items:
+        if it["status"] == "keep" and (it["source"], it["path"].name) in excluded:
+            it["status"], it["reason"] = "drop", "manual_exclude"
+            found += 1
+    return len(excluded) - found
+
+
 class UnionFind:
     def __init__(self, n: int):
         self.parent = list(range(n))
@@ -402,8 +491,8 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
     alive = [it for it in items if it["status"] == "keep"]
 
     def rank(it: dict):
-        # 남길 이미지 고르기: 우선순위 높은 출처, 그다음 해상도가 큰 것
-        return (infos[it["source"]]["priority"], -(it["w"] * it["h"]), str(it["path"]))
+        # 남길 이미지 고르기: 우선순위 높은 출처, 모서리가 검지 않은 것(기울인 증강본이 아닌 것), 해상도가 큰 것
+        return (infos[it["source"]]["priority"], it["black_corner"], -(it["w"] * it["h"]), str(it["path"]))
 
     by_md5 = defaultdict(list)
     for it in alive:
@@ -434,6 +523,16 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
         for members in by_cluster.values():
             for extra in sorted(members, key=rank)[1:]:
                 extra["status"], extra["reason"] = "drop", "flipped_duplicate"
+
+    # 원본 이름이 같은 사본. 조금 기울인 증강본은 지각 해시로 못 잡지만 이름은 그대로 남아 있다.
+    # 이름이 같아도 다른 사진인 데이터셋이 있으므로, 확인한 출처(same_name_is_copy)에만 적용한다
+    by_name = defaultdict(list)
+    for it in alive:
+        if it["status"] == "keep" and infos[it["source"]].get("same_name_is_copy"):
+            by_name[(it["source"], it["stem"])].append(it)
+    for members in by_name.values():
+        for extra in sorted(members, key=rank)[1:]:
+            extra["status"], extra["reason"] = "drop", "same_name_copy"
 
     # 영상 프레임 솎아내기: 영상 하나에서 고르게 max_per_video 장만 남긴다
     alive = [it for it in alive if it["status"] == "keep"]
@@ -484,22 +583,32 @@ def deduplicate(items: list[dict], infos: dict, max_distance: int, max_per_video
             split_up += len(members)
             too_big += sum(len(part) == 1 for part in parts)
         scenes.extend(parts)
+    # 장면·영상·연속 프레임 묶음을 잇는다. 영상 하나는 반드시 통째로 같은 쪽에 간다.
+    # 여러 영상에 걸친 장면은 거의 같은 프레임끼리만 잇는다. 하늘 배경은 서로 다른 영상도 비슷해서,
+    # 느슨한 기준으로 이으면 영상 수십 개가 한 묶음이 되어 한쪽으로 쏠린다
+    position = {id(it): i for i, it in enumerate(alive)}
+    uf, first = UnionFind(len(alive)), {}
     for members in scenes:
+        clips = {(it["source"], it["video"] or it["sequence"]) for it in members if it["video"] or it["sequence"]}
+        for part in by_clusters(members, max_distance + 1) if len(clips) > 1 else [members]:
+            for it in part[1:]:
+                uf.union(position[id(part[0])], position[id(it)])
+    for i, it in enumerate(alive):
+        for kind in ("video", "sequence"):
+            if it[kind]:
+                uf.union(first.setdefault((it["source"], kind, it[kind]), i), i)
+    linked = defaultdict(list)
+    for i, it in enumerate(alive):
+        linked[uf.find(i)].append(it)
+    for members in linked.values():
+        clips = sorted({f"{it['source']}::video::{it['video'] or it['sequence']}"
+                        for it in members if it["video"] or it["sequence"]})
         name = min(f"{it['source']}::{it['stem']}" for it in members)
+        group = clips[0] if clips else name if len(members) == 1 else f"scene::{name}"
         for it in members:
-            if it["video"]:
-                it["group"] = f"{it['source']}::video::{it['video']}"
-            elif len(members) == 1:
-                it["group"] = f"{it['source']}::{it['stem']}"
-            else:
-                it["group"] = f"scene::{name}"
-    # 한 장면 묶음 안에 영상 프레임이 섞여 있으면 그 장면 전체를 그 영상 묶음에 합친다
-    for members in scenes:
-        videos = sorted({it["group"] for it in members if it["video"]})
-        if videos:
-            for it in members:
-                it["group"] = videos[0]
-    return {"oversized_scene_images": too_big, "split_up_images": split_up}
+            it["group"] = group
+    return {"oversized_scene_images": too_big, "split_up_images": split_up,
+            "largest_group": max((len(v) for v in linked.values()), default=0)}
 
 
 def similar_across(a: list[int], b: list[int], distance: int) -> int:
@@ -521,6 +630,19 @@ def similar_across(a: list[int], b: list[int], distance: int) -> int:
                     hit.add(value)
                     break
     return sum(value in hit for value in a)
+
+
+def origin_leaks(items: list[dict], infos: dict) -> dict:
+    """원본 이름이나 영상·연속 프레임 묶음이 학습용에도 있는 검증·시험 이미지 수. 0 이어야 한다."""
+    def origins(it: dict) -> set:
+        found = {(it["source"], kind, it[kind]) for kind in ("video", "sequence") if it[kind]}
+        if infos[it["source"]].get("same_name_is_copy"):
+            found.add((it["source"], "stem", it["stem"]))
+        return found
+
+    kept = [it for it in items if it["status"] == "keep"]
+    train = set().union(*(origins(it) for it in kept if it["split"] == "train"))
+    return {split: sum(bool(origins(it) & train) for it in kept if it["split"] == split) for split in ("val", "test")}
 
 
 def assign_splits(items: list[dict], infos: dict, val_ratio: float, test_ratio: float) -> None:
@@ -652,8 +774,9 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
     lines.append("")
 
     lines += ["## 3. 단계별 장수", "",
-              "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 뒤집기·회전 사본 | 영상 솎아냄 | 작은 박스뿐 | 남은 장수 |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 뒤집기·회전 사본 | 이름 같은 사본 | 영상 솎아냄 | "
+              "작은 박스뿐 | 스톡 사진 | 라벨 없는 항공기 | 눈으로 보고 제외 | 남은 장수 |",
+              "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     warnings = []
     for key, info in infos.items():
         mine = [it for it in items if it["source"] == key]
@@ -663,8 +786,10 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
         remain = sum(it["status"] == "keep" for it in mine)
         total = len(mine) + scan_issues[key]["unreadable_image"]
         lines.append(f"| {info['title']} | {total} | {fmt} | {cls_drop} | {reasons['exact_duplicate']} | "
-                     f"{reasons['near_duplicate']} | {reasons['flipped_duplicate']} | {reasons['video_frame_thinned']} | "
-                     f"{reasons['only_tiny_boxes']} | **{remain}** |")
+                     f"{reasons['near_duplicate']} | {reasons['flipped_duplicate']} | {reasons['same_name_copy']} | "
+                     f"{reasons['video_frame_thinned']} | {reasons['only_tiny_boxes']} | {reasons['stock_watermark']} | "
+                     f"{reasons['unlabeled_aircraft']} | {reasons['manual_exclude']} | "
+                     f"**{remain}** |")
         if total and remain / total < 0.5 and reasons:
             top, n = reasons.most_common(1)[0]
             warnings.append(f"{info['title']}: 받은 것의 절반 이상이 걸러졌다 ({total} -> {remain}). "
@@ -731,7 +856,10 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
               f"- 학습 이미지와 **거의 같은**(지각 해시 {dedup_info['tight']}비트 이내) 이미지: "
               f"검증 {leak['val']}장, 시험 {leak['test']}장. **0에 가까워야 한다.**",
               f"- 학습 이미지와 **비슷한**({args.scene}비트 이내) 이미지: "
-              f"검증 {dedup_info['loose']['val']}장, 시험 {dedup_info['loose']['test']}장. 참고용이다.", "",
+              f"검증 {dedup_info['loose']['val']}장, 시험 {dedup_info['loose']['test']}장. 참고용이다.",
+              f"- 원본 이름이나 영상·연속 프레임 묶음이 학습용에도 있는 이미지: "
+              f"검증 {dedup_info['origin']['val']}장, 시험 {dedup_info['origin']['test']}장. **0이어야 한다.**",
+              f"- 가장 큰 묶음: {dedup_info['largest_group']}장", "",
               f"비슷한 이미지는 한 묶음으로 같은 쪽에 넣는다. 다만 '비슷하다'는 사슬처럼 이어져서, 빈 하늘에 작은 기체가 찍힌 사진처럼 "
               f"단조로운 이미지는 서로 다른 장면인데도 한 묶음이 된다. {args.max_scene}장을 넘는 묶음은 기준을 조여 가며 쪼갰다 "
               f"(쪼갠 묶음의 이미지 {dedup_info['split_up_images']}장, 그중 끝까지 짝이 없어 낱장이 된 것 "
@@ -788,11 +916,20 @@ def run(args) -> dict:
     print("2/6 클래스 통일")
     mapping = apply_class_mapping(items, infos, config)
     tiny_removed = drop_tiny_boxes(items, args.min_box)
+    if not getattr(args, "keep_stock", False):
+        drop_stock_images(items, infos)
+    drop_unlabeled_aircraft(items, infos)
 
     print("3/6 중복 제거")
     orientation = not getattr(args, "keep_flips", False)
     dedup_info = deduplicate(items, infos, args.near_dup, args.max_per_video, args.scene, args.max_scene,
                              orientation=orientation)
+
+    excluded = load_exclusions(Path(getattr(args, "exclude", None) or EXCLUDE))
+    excluded = {key for key in excluded if key[0] in infos}
+    stale = drop_excluded(items, excluded)
+    if stale:
+        print(f"  [주의] 제외 목록 {len(excluded)}장 중 {stale}장은 남은 이미지에 없습니다 (이미 다른 이유로 빠졌거나 다른 사본이 남음)")
 
     print("4/6 분할")
     assign_splits(items, infos, args.val, args.test)
@@ -815,6 +952,7 @@ def run(args) -> dict:
     tight = min(args.scene, args.near_dup + 1 + (args.scene - args.near_dup - 1) % 2)
     leak = count_similar(tight)
     dedup_info["tight"], dedup_info["loose"] = tight, count_similar(args.scene)
+    dedup_info["origin"] = origin_leaks(items, infos)
 
     print("5/6 결과 쓰는 중")
     if out.exists():
@@ -833,6 +971,7 @@ def run(args) -> dict:
                "splits": dict(Counter(it["split"] for it in kept)),
                "dropped": dict(Counter(it["reason"] for it in items if it["status"] == "drop")),
                "similar_to_train": leak, "loosely_similar_to_train": dedup_info["loose"],
+               "same_origin_in_train": dedup_info["origin"], "largest_group": dedup_info["largest_group"],
                "split_up_images": dedup_info["split_up_images"],
                "warnings": warnings}
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -855,6 +994,9 @@ def main() -> None:
                     help="분류 체계. 3class=고정익/멀티콥터/VTOL, 2class=고정익형(VTOL 포함)/멀티콥터")
     ap.add_argument("--keep-flips", action="store_true",
                     help="뒤집거나 90도 돌린 사본을 중복으로 보지 않는다 (기본은 중복으로 보고 하나만 남김)")
+    ap.add_argument("--exclude", default=str(EXCLUDE), help="사람이 확인해서 빼기로 한 이미지 목록 (csv)")
+    ap.add_argument("--keep-stock", action="store_true",
+                    help="스톡 사진 워터마크가 있는 이미지를 빼지 않는다 (빼기 전후를 비교할 때)")
     ap.add_argument("--raw", default=str(REPO / "datasets" / "raw"), help="zip 을 풀어 둘 폴더")
     ap.add_argument("--config", default=str(CONFIG), help="출처·클래스 규칙 파일")
     ap.add_argument("--near-dup", type=int, default=5, help="지각 해시가 이 비트 수 이하로 다르면 같은 이미지로 본다 (0~10)")

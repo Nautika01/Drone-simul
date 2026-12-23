@@ -1,0 +1,22 @@
+{
+  "collected": 22111,
+  "images": {
+    "train": 5249,
+    "test": 1591,
+    "val": 1050
+  },
+  "boxes": {
+    "train": {
+      "fixed_wing": 1624,
+      "multirotor": 3792
+    },
+    "val": {
+      "fixed_wing": 373,
+      "multirotor": 727
+    },
+    "test": {
+      "fixed_wing": 374,
+      "multirotor": 1313
+    }
+  }
+}
