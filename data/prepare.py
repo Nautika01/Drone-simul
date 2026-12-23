@@ -41,13 +41,14 @@ EXCLUDE = Path(__file__).resolve().parent / "exclude.csv"
 IMAGE_EXT = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 SPLIT_ALIASES = {"train": "train", "valid": "val", "val": "val", "test": "test"}
 VIDEO_PATTERN = re.compile(r"^(?P<video>.+?)[_.-](?:mp4|mov|avi|mkv|webm|m4v)[-_]?(?P<frame>\d+)", re.I)
+STOCK_NAME = re.compile(r"-\d{3}nw-\d{5,}")
 SIZE_BUCKETS = [("작음(<32px)", 0, 32), ("중간(32~96px)", 32, 96), ("큼(>=96px)", 96, 10 ** 9)]
 REASON_KO = {"label_file_missing": "라벨 파일 없음", "only_unmapped_classes": "대응 안 되는 클래스만 있음",
              "contains_unmapped_class": "대응 안 되는 클래스가 섞여 있음", "exact_duplicate": "완전히 같은 파일",
              "near_duplicate": "거의 같은 이미지", "flipped_duplicate": "뒤집거나 돌린 같은 이미지",
              "video_frame_thinned": "영상 프레임 솎아냄", "same_name_copy": "원본 이름이 같은 사본",
-             "stock_watermark": "스톡 사진 워터마크", "unlabeled_aircraft": "라벨 없는 유인 항공기",
-             "manual_exclude": "사람이 확인한 라벨 오류",
+             "stock_watermark": "스톡 사진", "unlabeled_aircraft": "라벨 없는 유인 항공기",
+             "manual_exclude": "눈으로 확인해서 제외",
              "only_tiny_boxes": "너무 작은 박스만 있음"}
 
 
@@ -390,9 +391,14 @@ def drop_tiny_boxes(items: list[dict], min_px: float) -> int:
 
 
 def drop_stock_images(items: list[dict], infos: dict) -> None:
-    """설정에 drop_stock_bar 를 켠 출처에서 스톡 사진 워터마크가 있는 이미지를 뺀다."""
+    """설정에 drop_stock_bar 를 켠 출처에서 스톡 사진을 뺀다.
+
+    아래쪽 워터마크 띠로 찾고, 돌리거나 기울여서 띠가 옆이나 위로 간 사본은 파일 이름으로 찾는다
+    (스톡 사이트에서 받은 미리보기는 '...-260nw-123456789' 꼴의 이름이다).
+    """
     for it in items:
-        if it["status"] == "keep" and it["stock_bar"] and infos[it["source"]].get("drop_stock_bar"):
+        stock = it["stock_bar"] or STOCK_NAME.search(it["stem"])
+        if it["status"] == "keep" and stock and infos[it["source"]].get("drop_stock_bar"):
             it["status"], it["reason"] = "drop", "stock_watermark"
 
 
@@ -769,7 +775,7 @@ def write_report(out: Path, config: dict, infos: dict, items: list[dict], scan_i
 
     lines += ["## 3. 단계별 장수", "",
               "| 데이터셋 | 받은 장수 | 형식 문제 | 클래스 문제 | 완전 중복 | 비슷한 이미지 | 뒤집기·회전 사본 | 이름 같은 사본 | 영상 솎아냄 | "
-              "작은 박스뿐 | 워터마크 | 라벨 없는 항공기 | 사람이 제외 | 남은 장수 |",
+              "작은 박스뿐 | 스톡 사진 | 라벨 없는 항공기 | 눈으로 보고 제외 | 남은 장수 |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     warnings = []
     for key, info in infos.items():

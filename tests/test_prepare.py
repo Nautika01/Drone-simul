@@ -411,6 +411,8 @@ class LeaksAndWatermarks(unittest.TestCase):
             self.assertEqual(summary["dropped"], {"stock_watermark": 5})
             self.assertTrue(all(r["original_file"].startswith("stock") for r in rows if r["status"] == "drop"))
             self.assertEqual(self.run_on(tmp, keep_stock=True)[0]["kept"], 11)
+            add(main, "train", "city-park-2016-260nw-438993364_jpg.rf.9", picture(1450), "0 " + BOX)   # 띠가 안 보여도 이름으로
+            self.assertEqual(self.run_on(tmp)[0]["dropped"], {"stock_watermark": 6})
 
     def test_unlabeled_aircraft_are_not_used_as_background(self):
         with tempfile.TemporaryDirectory() as d:
@@ -443,7 +445,9 @@ class LeaksAndWatermarks(unittest.TestCase):
     def test_shipped_exclusion_list_is_valid(self):
         sources = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))["sources"]
         listed = prepare.load_exclusions(prepare.EXCLUDE)
-        self.assertEqual(len(listed), 31)
+        self.assertEqual(len(listed), 75)
+        with prepare.EXCLUDE.open(encoding="utf-8", newline="") as f:
+            self.assertTrue(all(row["reason"] and row["evidence"] for row in csv.DictReader(f)))      # 근거 없이 빼지 않는다
         self.assertTrue(all(sources[s]["role"] == "train" for s, _ in listed))
 
     def test_external_test_source_is_left_alone(self):
