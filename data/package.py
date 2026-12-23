@@ -80,6 +80,8 @@ def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: 
              "## 바로 학습하기", "", "압축을 푼 폴더에서 실행한다.", "", "```bash", "pip install ultralytics",
              "yolo detect train data=data.yaml model=yolo11n.pt epochs=100 imgsz=640",
              "yolo detect val data=data.yaml split=test model=runs/detect/train/weights/best.pt", "```", "",
+             "NVIDIA GPU 가 있는데 학습 시작 화면에 `CPU` 라고 나오면 PyTorch 를 GPU 용으로 다시 설치한다 "
+             "(Windows 에서 흔하다. 설치 명령은 https://pytorch.org/get-started/locally/ 에서 고른다).",
              "두 번째 학습부터는 결과 폴더 이름이 `train2`, `train3` 처럼 바뀐다. 학습 끝에 나오는 경로를 쓴다.",
              "작은 표적이 중요하면 `imgsz=960` 으로 올린다 (느려지고 GPU 메모리를 더 쓴다).", ""]
     if external:
