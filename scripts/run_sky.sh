@@ -11,6 +11,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PX4_DIR="${PX4_DIR:-$HOME/PX4-Autopilot}"
+source "$REPO_DIR/scripts/gpu.sh"
 MODELS_DIR="${MODELS_DIR:-$PX4_DIR/Tools/simulation/gz/models}"
 
 if [ ! -d "$MODELS_DIR" ]; then

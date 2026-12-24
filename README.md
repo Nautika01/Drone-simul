@@ -594,6 +594,7 @@ python3 scripts/soak.py --minutes 60
 | 증상 | 확인할 것 |
 |---|---|
 | Gazebo 창이 안 뜨거나 매우 느림 | Windows 그래픽 드라이버 업데이트. PX4 문서는 `sudo add-apt-repository ppa:kisak/kisak-mesa && sudo apt update && sudo apt upgrade` 를 안내한다. `HEADLESS=1` 로 창 없이 실행도 가능 |
+| Gazebo 오른쪽 아래 % 가 100 보다 많이 낮음 | `glxinfo -B` (`sudo apt install mesa-utils`) 에 `llvmpipe` 가 나오면 CPU 로 그리는 것이다. `scripts/gpu.sh` 가 WSL 에서 그래픽카드를 지정한다. 화면이 깨지면 `GPU=0` 을 붙여 실행 |
 | 월드 로딩이 멈춘 것 같음 | 첫 실행 시 물체 모델을 인터넷에서 받는 중일 수 있다. 계속 안 되면 `python3 scripts/make_world.py --no-fuel` 로 도형만 있는 월드를 만들어 확인 |
 | QGC가 연결 안 됨 | WSL IP가 바뀌었는지 확인, Windows 방화벽에서 QGC 허용 |
 | `Gazebo 파이썬 바인딩을 찾지 못했습니다` | `sudo apt install python3-gz-transport13 python3-gz-msgs10`, `.venv` 를 `--system-site-packages` 로 만들었는지 확인 |

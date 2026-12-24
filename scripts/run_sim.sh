@@ -15,6 +15,7 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PX4_DIR="${PX4_DIR:-$HOME/PX4-Autopilot}"
+source "$REPO_DIR/scripts/gpu.sh"
 WORLD="${WORLD:-atr_test}"
 MODEL="${MODEL:-gz_x500_mono_cam}"
 
