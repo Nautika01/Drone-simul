@@ -4,11 +4,16 @@
 학습 중에 보는 점수(val)는 모델을 고르는 데 쓰이므로 최종 성적으로 삼으면 안 된다.
 여기서는 학습에 전혀 쓰지 않은 시험용 이미지로 채점하고, 출처별로 나눠서도 보여준다.
 
+  - 시험용 전체      : 무엇을 무엇으로 헷갈렸는지까지 센다. 그림은 models/<이름>/ 의 test/(PR 곡선)와 test_conf25/(혼동행렬)에 남는다
   - 같은 출처 시험용 : 학습 데이터와 같은 데이터셋에서 떼어 둔 것. 비슷한 장면이 섞여 있어 점수가 후하게 나온다
   - 외부 시험용     : 학습에 한 장도 쓰지 않은 다른 데이터셋. 새 환경에서의 성능에 더 가깝다
 
 사용 예:
   python3 src/evaluate.py --model models/aircraft_2class/weights/best.pt --data aircraft_2class
+
+대상이 없는 사진(비행기·헬기 등)에서 얼마나 잘못 알리는지도 재려면:
+  python3 src/evaluate.py --model models/aircraft_3class_v1/weights/best.pt --data aircraft_3class_v1 \\
+      --no-target aircraft_manned_test_v1
 """
 
 from __future__ import annotations
@@ -16,7 +21,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
@@ -55,15 +60,27 @@ def write_subset(root: Path, key: str, images: list[Path], names: dict[int, str]
     return config
 
 
-def score(model, config: Path, imgsz: int, batch: int, device) -> dict:
+def score(model, config: Path, imgsz: int, batch: int, device, plots_to: Path | None = None) -> dict:
+    """plots_to 를 주면 그 폴더에 PR 곡선 등 그림을 남긴다."""
+    save = plots_to or config.parent / "runs" / config.stem
     m = model.val(data=str(config), split="val", imgsz=imgsz, batch=batch, device=device,
-                  plots=False, verbose=False, project=str(config.parent / "runs"), name=config.stem, exist_ok=True)
+                  plots=plots_to is not None, verbose=False, project=str(save.parent), name=save.name, exist_ok=True)
     per_class = {}
     for k, class_id in enumerate(m.box.ap_class_index.tolist()):
         p, r, ap50, ap = m.box.class_result(k)
         per_class[int(class_id)] = {"precision": float(p), "recall": float(r), "map50": float(ap50), "map": float(ap)}
     return {"precision": float(m.box.mp), "recall": float(m.box.mr), "map50": float(m.box.map50),
             "map": float(m.box.map), "per_class": per_class}
+
+
+def confusion(model, config: Path, imgsz: int, batch: int, device, save: Path) -> list[list[int]]:
+    """실제로 쓸 신뢰도 기준(0.25)으로 다시 돌려 헷갈린 개수를 센다. 행은 예측, 열은 정답, 마지막은 '없음'.
+
+    score() 의 점수(mAP)는 신뢰도 0.001 부터 다 넣어 계산하는 값이라, 그 결과로 세면 버려질 탐지까지 들어간다.
+    """
+    m = model.val(data=str(config), split="val", imgsz=imgsz, batch=batch, device=device, conf=0.25,
+                  plots=True, verbose=False, project=str(save.parent), name=save.name, exist_ok=True)
+    return m.confusion_matrix.matrix.astype(int).tolist()
 
 
 def show(title: str, n: int, result: dict, names: dict[int, str]) -> None:
@@ -76,6 +93,38 @@ def show(title: str, n: int, result: dict, names: dict[int, str]) -> None:
               f"{r['map50']:>8.3f} {r['map']:>9.3f}")
 
 
+def show_confusion(matrix: list[list[int]], names: dict[int, str]) -> None:
+    """matrix[예측][정답]. 마지막 줄은 놓친 것, 마지막 칸은 아무것도 없는 곳을 잘못 잡은 것."""
+    ids = sorted(names)
+    print("\n무엇을 무엇으로 봤나  (신뢰도 0.25 이상, 표시된 물체 수)")
+    for t in ids:
+        total = sum(row[t] for row in matrix)
+        if not total:
+            continue
+        wrong = [f"{names[p]}(으)로 잘못 봄 {matrix[p][t]}" for p in ids if p != t and matrix[p][t]]
+        print(f"  {names[t]:<14} {total}개 중 맞힘 {matrix[t][t]} ({matrix[t][t] / total:.0%}), "
+              + ", ".join(wrong + [f"놓침 {matrix[-1][t]} ({matrix[-1][t] / total:.0%})"]))
+    print("  아무것도 없는 곳을 잘못 잡음: " + ", ".join(f"{names[p]} {matrix[p][-1]}" for p in ids))
+
+
+def no_target_images(root: Path, names: dict[int, str]) -> list[Path]:
+    """대상이 없는 사진 목록. 우리 클래스(드론, 새)가 함께 찍힌 사진은 탐지해도 잘못이 아니므로 뺀다."""
+    with (root / "manifest.csv").open(encoding="utf-8-sig") as f:
+        return [root / "images" / r["output_file"] for r in csv.DictReader(f)
+                if not set(r["classes"].split()) & set(names.values())]
+
+
+def false_alarms(model, images: list[Path], imgsz: int, batch: int, device) -> dict:
+    """사진마다 신뢰도 0.25 이상으로 탐지한 클래스를 센다."""
+    found, wrong = Counter(), 0
+    for i in range(0, len(images), batch):
+        for r in model.predict([str(p) for p in images[i:i + batch]], imgsz=imgsz, conf=0.25, device=device, verbose=False):
+            seen = {r.names[int(c)] for c in r.boxes.cls.tolist()}
+            wrong += bool(seen)
+            found.update(seen)
+    return {"images": len(images), "wrong": wrong, "by_class": dict(found)}
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--model", required=True, help="채점할 가중치 (예: models/aircraft_2class/weights/best.pt)")
@@ -83,6 +132,7 @@ def main() -> None:
     ap.add_argument("--imgsz", type=int, default=640)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--device", help="예: 0 (GPU), cpu. 생략하면 자동 선택")
+    ap.add_argument("--no-target", metavar="NAME", help="대상이 없는 사진 폴더 (datasets/<이름>/). 잘못 알리는 비율을 잰다")
     args = ap.parse_args()
 
     root = REPO / "datasets" / args.data
@@ -102,6 +152,21 @@ def main() -> None:
     print(f"모델: {args.model}\n데이터셋: {root}")
 
     results = {}
+    folder = Path(args.model).resolve().parent.parent
+    everything = inside + outside
+    config = write_subset(root, "all", everything, names)
+    results["all"] = score(model, config, args.imgsz, args.batch, device, folder / "test")
+    for wrong in (folder / "test").glob("confusion_matrix*"):   # 신뢰도 0.001 기준이라 잘못 읽기 쉽다
+        wrong.unlink()
+    results["all"]["confusion"] = confusion(model, config, args.imgsz, args.batch, device, folder / "test_conf25")
+    show("시험용 전체", len(everything), results["all"], names)
+    show_confusion(results["all"]["confusion"], names)
+    print(f"  그림: {folder}/ 의 test_conf25(혼동행렬), test(PR 곡선)")
+    if args.no_target:
+        images = no_target_images(REPO / "datasets" / args.no_target, names)
+        results["no_target"] = r = false_alarms(model, images, args.imgsz, args.batch, device)
+        print(f"\n대상이 없는 사진 {r['images']}장 중 {r['wrong']}장({r['wrong'] / r['images']:.0%})에서 잘못 탐지  (낮을수록 좋다)")
+        print("  " + (", ".join(f"{k} {v}장" for k, v in sorted(r["by_class"].items())) or "잘못 탐지한 것 없음"))
     if inside:
         results["same_source"] = score(model, write_subset(root, "same_source", inside, names), args.imgsz, args.batch, device)
         show("같은 출처 시험용 (학습 데이터와 같은 데이터셋에서 떼어 둔 것. 점수가 후하게 나온다)",
@@ -116,7 +181,7 @@ def main() -> None:
         results[key] = score(model, write_subset(root, key, images, names), args.imgsz, args.batch, device)
         show(f"출처별: {titles.get(key, key)}", len(images), results[key], names)
 
-    out = Path(args.model).resolve().parent.parent / f"evaluation_{args.data}.json"
+    out = folder / f"evaluation_{args.data}.json"
     out.write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"\n기록: {out}")
     if "same_source" in results and "external" in results:

@@ -343,7 +343,23 @@ zip 은 풀지 않고 한 폴더에 모아 두면 된다. 어떤 데이터셋인
 - `manifest.csv`: 이미지 한 장마다 어떻게 처리됐는지
 - `images/`, `labels/`, `data.yaml`: 학습에 바로 쓰는 데이터셋
 
-확인이 끝나면 같은 학습 스크립트로 학습한다.
+확인이 끝나면 같은 학습 스크립트로 학습한다. 팀에 나눈 `aircraft_3class_v1.zip` 은 이 과정을 마친 데이터라 풀기만 하면 된다.
+
+```bash
+mkdir -p datasets
+unzip -q <받은 폴더>/aircraft_3class_v1.zip -d datasets              # 0 회전익, 1 고정익, 2 새
+unzip -q <받은 폴더>/aircraft_manned_test_v1.zip -d datasets         # 비행기·헬기 (학습 금지, 잘못 알리는 비율 확인용)
+pip install -U ultralytics                                           # 사전학습 모델 yolo26n.pt 는 8.4 이상에서 열린다
+python3 src/train.py --data aircraft_3class_v1 --epochs 1 --name test_run      # 한 바퀴만 돌려 오류와 걸리는 시간 확인
+python3 src/train.py --data aircraft_3class_v1
+python3 src/evaluate.py --model models/aircraft_3class_v1/weights/best.pt --data aircraft_3class_v1 --no-target aircraft_manned_test_v1
+```
+
+- `--patience 20`: 검증 점수가 20 epoch 동안 좋아지지 않으면 일찍 멈춘다. 점수가 가장 좋았던 때의 모델이 `best.pt` 로 남는다
+- `--batch 16`: GPU 메모리가 부족하다고 나오면 8, 4 로 줄인다. `--imgsz 960` 은 작은 물체에 유리하지만 느리고 메모리를 더 쓴다
+- 채점 결과의 **무엇을 무엇으로 봤나** 에서 새를 드론으로 본 수와 놓친 수를 확인한다
+
+예전 2종 데이터로 학습할 때:
 
 ```bash
 python3 src/train.py --data aircraft_2class --name aircraft_2class --batch 16
