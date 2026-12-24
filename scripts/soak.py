@@ -89,6 +89,17 @@ def slope_per_hour(points: list[tuple[float, float]]) -> float:
     return 3600 * sum((t - mt) * (v - mv) for t, v in points) / spread if spread else 0.0
 
 
+def speeds(clock: list[tuple[float, float]], every: float = 300) -> list[tuple[int, float]]:
+    """(실제 초, 시뮬 초) 기록에서 every 초 구간마다 (구간이 끝난 분, 시뮬 속도) 를 구한다. 갈수록 느려지는지 본다."""
+    result, begin = [], None
+    for now, sim in clock:
+        begin = begin or (now, sim)
+        if now - begin[0] >= every:
+            result.append((round(now / 60), (sim - begin[1]) / (now - begin[0])))
+            begin = (now, sim)
+    return result
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--minutes", type=float, default=30)
@@ -105,6 +116,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     history: dict[int, list[tuple[float, float]]] = {pid: [] for pid in procs}
     problems: list[str] = []
+    clock: list[tuple[float, float]] = []
     start, last_sim, moved_at, first = time.time(), None, time.time(), None
     with out.open("w", newline="", encoding="utf-8-sig") as f:
         writer = csv.writer(f)
@@ -123,6 +135,7 @@ def main() -> None:
                 if sim is not None and sim != last_sim:
                     last_sim, moved_at = sim, now
                     first = first or (now, sim)
+                    clock.append((now - start, sim))
                 elif now - moved_at > STALL_SECONDS:
                     problems.append(f"멈춤: 시뮬 시각이 {STALL_SECONDS}초 넘게 나아가지 않음")
                 time.sleep(max(0.0, args.interval - (time.time() - now)))
@@ -140,6 +153,8 @@ def main() -> None:
             problems.append(f"메모리 누수 의심: {procs[pid]} 가 시간당 {growth:,.0f}MB 씩 늘어남")
     if first and moved_at > first[0]:
         print(f"  시뮬 속도: 실제 시간의 {(last_sim - first[1]) / (moved_at - first[0]):.0%}")
+        if len(parts := speeds(clock)) > 1:
+            print("  5분마다: " + ", ".join(f"{minute}분 {speed:.0%}" for minute, speed in parts))
     for p in problems:
         print(f"  [문제] {p}")
     print("판정: " + ("문제 있음" if problems else "이상 없음"))

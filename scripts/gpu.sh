@@ -5,4 +5,8 @@ if [ "${GPU:-1}" = "1" ] && [ -e /dev/dxg ]; then
   if command -v nvidia-smi >/dev/null; then
     export MESA_D3D12_DEFAULT_ADAPTER_NAME="${MESA_D3D12_DEFAULT_ADAPTER_NAME:-NVIDIA}"
   fi
+  # d3d12 로 그리면 Gazebo 메모리가 1분에 180MB 씩 샌다 (gazebosim/gz-sim#2873, mesa/mesa#3983).
+  # 간접 그리기(multi draw indirect)를 끄면 새지 않고, 화면은 똑같다
+  export MESA_GL_VERSION_OVERRIDE="${MESA_GL_VERSION_OVERRIDE:-4.2}"
+  export MESA_EXTENSION_OVERRIDE="${MESA_EXTENSION_OVERRIDE:--GL_ARB_multi_draw_indirect}"
 fi

@@ -397,6 +397,10 @@ class Soak(unittest.TestCase):
         self.assertEqual(soak.slope_per_hour([(t, 1000) for t in range(0, 600, 10)]), 0)
         self.assertEqual(soak.slope_per_hour([(0, 1), (10, 5)]), 0)
 
+    def test_speed_drop_is_visible(self):
+        clock = [(t, t) for t in range(0, 301, 10)] + [(300 + t, 300 + t / 2) for t in range(10, 301, 10)]
+        self.assertEqual(soak.speeds(clock), [(5, 1.0), (10, 0.5)])
+
 
 class CameraPlacement(unittest.TestCase):
     MODEL = ('<model><link><visual><pose>9 9 9 0 0 0</pose></visual><sensor name="camera" type="camera"><pose>0 0 0 0 0 0</pose>'
