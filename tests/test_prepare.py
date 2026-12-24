@@ -118,7 +118,7 @@ class PrepareEndToEnd(unittest.TestCase):
 
         cls.out = cls.tmp / "out"
         cls.args = types.SimpleNamespace(
-            zips=str(zips), out=str(cls.out), raw=str(cls.tmp / "raw"), config=str(prepare.CONFIG),
+            zips=[str(zips)], out=str(cls.out), raw=str(cls.tmp / "raw"), config=str(prepare.CONFIG),
             near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
             review_samples=12, seed=0)
         cls.summary = prepare.run(cls.args)
@@ -234,7 +234,7 @@ class FlipsAndSchemes(unittest.TestCase):
         return zips
 
     def args(self, tmp: Path, zips: Path, **extra):
-        base = dict(zips=str(zips), out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
+        base = dict(zips=[str(zips)], out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
                     near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
                     review_samples=12, seed=0)
         return types.SimpleNamespace(**(base | extra))
@@ -283,7 +283,7 @@ class FlipsAndSchemes(unittest.TestCase):
         for clump in range(100):
             for k, mask in enumerate(masks):
                 items.append({"source": "s", "path": f"c{clump}_{k}.jpg", "w": 640, "h": 480,
-                              "stem": f"c{clump:03d}_{k}", "video": None, "sequence": None,
+                              "stem": f"c{clump:03d}_{k}", "video": None, "sequence": None, "sequence_scope": "s",
                               "black_corner": False, "md5": f"{clump}-{k}",
                               "dhash": base ^ mask, "dhash_var": [rng.getrandbits(64) for _ in range(7)],
                               "status": "keep", "reason": ""})
@@ -332,7 +332,7 @@ class LeaksAndWatermarks(unittest.TestCase):
 
     def run_on(self, tmp: Path, **extra) -> tuple[dict, list[dict]]:
         args = types.SimpleNamespace(**(dict(
-            zips=str(tmp / "zips"), out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
+            zips=[str(tmp / "zips")], out=str(tmp / "out"), raw=str(tmp / "raw"), config=str(prepare.CONFIG),
             near_dup=5, max_per_video=20, scene=10, max_scene=200, min_box=6.0, val=0.15, test=0.15,
             review_samples=4, seed=0) | extra))
         summary = prepare.run(args)
@@ -382,7 +382,7 @@ class LeaksAndWatermarks(unittest.TestCase):
     def test_scene_across_two_videos_keeps_both_videos_whole(self):
         rng = np.random.default_rng(5)
         def item(name, video, value):
-            return {"source": "s", "path": name, "w": 640, "h": 480, "stem": name, "video": video, "sequence": None,
+            return {"source": "s", "path": name, "w": 640, "h": 480, "stem": name, "video": video, "sequence": None, "sequence_scope": "s",
                     "black_corner": False, "md5": name, "dhash": value, "status": "keep", "reason": "",
                     "dhash_var": [int(v) for v in rng.integers(0, 2 ** 63, 7)]}
         far = [int(v) for v in rng.integers(0, 2 ** 63, 5)]
@@ -513,6 +513,57 @@ class PrepareUnits(unittest.TestCase):
                         self.assertEqual(clusters[i], clusters[j], (distance, i, j))
             self.assertEqual(prepare.similar_across(hashes[:300], hashes[300:], distance),
                              sum(any((a ^ b).bit_count() <= distance for b in hashes[300:]) for a in hashes[:300]))
+
+
+class FourClass(unittest.TestCase):
+    """새와 유인 항공기를 더한 4종 체계."""
+
+    @classmethod
+    def setUpClass(cls):
+        raw = json.loads(prepare.CONFIG.read_text(encoding="utf-8"))
+        cls.config = prepare.apply_scheme(raw, "4class")
+
+    def test_helicopter_and_plane_are_manned(self):
+        """규칙에 맡기면 helicopter 는 멀티콥터(copter), plane 은 고정익 드론이 된다. 출처마다 직접 지정해야 한다."""
+        for key in ("flying-objects-yulsy", "flying-planes", "drone-detection-vg2iu"):
+            for name in self.config["sources"][key]["class_map"]:
+                target, why = prepare.map_class(name, self.config["sources"][key], self.config)
+                self.assertEqual(why, "지정")
+                if any(word in name for word in ("helicopter", "plane", "jet")):
+                    self.assertIn(target, (None, "manned_aircraft"))
+
+    def test_same_video_in_two_datasets_is_one_clip(self):
+        def key(source, stem):
+            spec = self.config["sources"][source]
+            return prepare.clip_key({"source": source, "video": None, "sequence_scope": spec.get("sequence_scope") or source,
+                                     "sequence": prepare.sequence_name(stem, spec.get("sequence_names") or [],
+                                                                       spec.get("sequence_patterns") or [])})
+        self.assertEqual(key("fpv-drone-dataset", "video17_0100"), key("drone-detection-vg2iu", "video17_33"))
+        self.assertEqual(key("fpv-drone-dataset", "video17_0100"), key("drone-bird-detection-3nl79", "video17_5_JPEG"))
+        self.assertNotEqual(key("airborne-uav-detection", "video_11_frame_105-2FPS"),
+                            key("airborne-uav-detection", "video_12_frame_105-2FPS"))
+        self.assertEqual(key("det-fly-jafoc", "0105001"), key("det-fly-jafoc", "0200977"))
+        self.assertEqual(key("flying-objects-yulsy", "12"), key("flying-objects-yulsy", "1385"))
+        self.assertIsNone(key("flying-objects-yulsy", "00000885"))
+
+
+class RawFrames(unittest.TestCase):
+    """증강하지 않은 영상 원본: 배경이 같아도 기체 자리가 다르면 다른 표본이다."""
+
+    def run_dedup(self, raw: bool) -> list[str]:
+        def item(name, x):
+            return {"source": "s", "path": Path(name), "w": 640, "h": 480, "stem": name, "video": None,
+                    "sequence": "v1", "sequence_scope": "s", "black_corner": False, "md5": name, "dhash": 0,
+                    "dhash_var": [0] * 7, "boxes": [(0, x, .4, x + .1, .5)], "status": "keep", "reason": ""}
+        items = [item("a", .1), item("b", .11), item("c", .6)]
+        prepare.deduplicate(items, {"s": {"priority": 1, "raw_frames": raw}}, 5, 30)
+        return [it["stem"] for it in items if it["status"] == "keep"]
+
+    def test_same_sky_different_place_is_kept(self):
+        self.assertEqual(self.run_dedup(True), ["a", "c"])
+
+    def test_photos_keep_the_old_rule(self):
+        self.assertEqual(self.run_dedup(False), ["a"])
 
 
 if __name__ == "__main__":

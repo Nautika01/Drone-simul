@@ -75,7 +75,8 @@ def documents(name: str, names: list[str], stats: dict) -> dict[str, Path]:
 
 def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: dict, external: int,
            docs: dict) -> str:
-    ko = {"fixed_wing": "고정익형 (VTOL 포함)", "multirotor": "멀티콥터", "vtol": "VTOL"}
+    ko = {"fixed_wing": "고정익형 (VTOL 포함)", "multirotor": "멀티콥터", "vtol": "VTOL",
+          "bird": "새", "manned_aircraft": "유인 항공기 (여객기, 전투기, 헬기)"}
     lines = [f"# {name}", "", f"비행체 탐지용 데이터셋 (YOLO 형식). 만든 날: {date.today()}", "",
              "## 바로 학습하기", "", "압축을 푼 폴더에서 실행한다.", "", "```bash", "pip install ultralytics",
              "yolo detect train data=data.yaml model=yolov8n.pt epochs=100 imgsz=640",
@@ -106,10 +107,13 @@ def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: 
               "- **분할을 다시 섞지 않는다.** 같은 영상과 증강 사본이 학습과 시험에 갈라지지 않게 나눠 두었다. 섞으면 점수가 부풀려진다.",
               "- **시험용(test)은 마지막 채점에만 쓴다.** 모델이나 기준값을 고를 때는 검증용(val)을 쓴다.",
               "- **팀 밖으로 공유하지 않는다.** 아래 라이선스는 게시자가 고른 표기이고, 원본 사진의 권리까지 보증하지 않는다.", "",
-              "## 알려진 한계", "",
+              "## 알려진 한계", ""]
+    if "bird" not in names:
+        lines += [
               "- 여객기·전투기 같은 유인 항공기는 뺐다. 이 데이터로 학습한 모델은 유인 항공기를 드론으로 잘못 알릴 수 있다.",
               "- 새처럼 헷갈리기 쉬운 배경이 거의 없어 오탐이 날 수 있다.",
-              "- 멀리 작게 찍힌 고정익형이 적다. 외부 시험용에는 작은 표적이 없어, 그 점수는 먼 거리 성능의 근거가 아니다.",
+              "- 멀리 작게 찍힌 고정익형이 적다."]
+    lines += ["- 외부 시험용에는 작은 표적이 없어, 그 점수는 먼 거리 성능의 근거가 아니다.",
               "- 라벨은 의심되는 것을 골라 확인했다. 남은 이미지에도 오류가 있을 수 있다.", "",
               "## 출처", "", "| 데이터셋 | 이미지 | 라이선스 | 주소 |", "|---|---|---|---|"]
     for key, n in Counter(r["source"] for r in rows).most_common():
@@ -151,8 +155,9 @@ def build(root: Path, out_dir: Path) -> Path:
                 zf.write(root / name, f"{root.name}/{name}")
         for name, path in docs.items():
             zf.write(path, f"{root.name}/{name}")
-        if docs and EXCLUDE.is_file():
-            zf.write(EXCLUDE, f"{root.name}/exclude.csv")
+        for path in (EXCLUDE, EXCLUDE.with_name(f"exclude_{len(names)}class.csv")) if docs else ():
+            if path.is_file():
+                zf.write(path, f"{root.name}/{path.name}")
         for r in rows:
             for kind, file in (("images", r["output_file"]), ("labels", Path(r["output_file"]).stem + ".txt")):
                 zf.write(root / kind / r["split"] / file, f"{root.name}/{kind}/{r['split']}/{file}")
