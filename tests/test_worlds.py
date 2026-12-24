@@ -161,8 +161,8 @@ class Environment(unittest.TestCase):
 class Location(unittest.TestCase):
     def test_presets_and_custom_coordinates(self):
         seoul = location.resolve("seoul")
-        self.assertAlmostEqual(seoul["lat"], 37.5665)
-        self.assertAlmostEqual(seoul["lon"], 126.978)
+        self.assertAlmostEqual(seoul["lat"], 37.56555)
+        self.assertAlmostEqual(seoul["lon"], 126.97789)
         for name in location.names():                        # 한국 프리셋은 한반도 남쪽 범위 안에 있어야 한다
             p = location.resolve(name)
             if name != "zurich":
@@ -292,7 +292,7 @@ class AirWorld(unittest.TestCase):
         <size>500 500</size></plane></geometry><material><ambient>1 1 1 1</ambient></material></visual></link></model>
       <light name="sun" type="directional"><direction>0 0 -1</direction></light></world></sdf>"""
 
-    def build(self, altitude):
+    def build(self, altitude, place="busan"):
         config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
         for t in config["targets"]:
             t["model"] = "plane"
@@ -301,7 +301,7 @@ class AirWorld(unittest.TestCase):
                 (Path(d) / name).mkdir()
                 (Path(d) / name / "model.sdf").write_text(text, encoding="utf-8")
             xml, active = make_air_world.build(self.DEFAULT, config, Path(d), altitude, "day", "2class",
-                                               location.resolve("seoul"), Path(d) / "scenery")
+                                               location.resolve(place), Path(d) / "scenery")
         return config, ET.fromstring(xml).find("world"), active
 
     def test_targets_follow_our_altitude(self):
@@ -320,22 +320,22 @@ class AirWorld(unittest.TestCase):
             self.assertGreater(math.hypot(*m["center"]) - m["radius"], 5.0)      # 원점에 뜬 우리 드론과 부딪히지 않게
 
     def test_vtol_scored_as_fixed_wing_and_seoul_origin(self):
-        _, world, active = self.build(20)
+        _, world, active = self.build(20, "seoul")
         self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor"})
-        self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.5665)
+        self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.56555)
 
     def test_scenery_leaves_target_area_open_and_is_repeatable(self):
         config, world, _ = self.build(20)
         cfg = config["scenery"]
         self.assertEqual({v.get("name") for v in world.findall("model[@name='scenery']/link/visual")},
-                         {*scenery.COLORS, "hills"})
+                         {*scenery.COLORS, "hills"} - {"green", "water"})
         cx, cy, clear = cfg["clear"]
         town = scenery.town(cfg, cfg["seed"])
         for name, mesh in town.items():
-            if name not in ("road", "marking"):
+            if mesh.triangles and name not in ("road", "marking"):
                 nearest = min(math.hypot(p[0] - cx, p[1] - cy) for tri in mesh.triangles for p in tri)
                 self.assertGreater(nearest, clear, name)
-        for t in config["targets"]:                              # 표적의 궤도가 비워 둔 원 안에 들어간다
+        for t in make_air_world.place_targets({**config, "heading_deg": 0}, 20):     # 표적의 궤도가 비워 둔 원 안에 들어간다
             self.assertLess(math.hypot(t["center"][0] - cx, t["center"][1] - cy) + t["radius"], clear, t["name"])
         self.assertEqual(town["leaf_dark"].triangles, scenery.town(cfg, cfg["seed"])["leaf_dark"].triangles)
 
@@ -351,6 +351,42 @@ class AirWorld(unittest.TestCase):
         cone.cone(0, 0, 0, 1, 0, 1, 6)
         hills = scenery.hills({"inner": 800, "outer": 2200, "height": 200}, 1)
         self.assertTrue(all(normal_z(t) > 0 for t in cone.triangles + hills.triangles))
+
+
+class SeoulMap(unittest.TestCase):
+    """서울시청 실제 지도 배경."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
+        cls.path = make_air_world.REPO / cls.config["scenery"]["map"]
+        cls.data = scenery.load_map(cls.path, location.resolve("seoul"))
+
+    def test_only_used_near_city_hall(self):
+        self.assertIsNotNone(self.data)
+        self.assertIsNone(scenery.load_map(self.path, location.resolve("busan")))
+        self.assertIsNone(scenery.load_map(self.path, None))
+
+    def test_known_landmarks(self):
+        named = {b["name"]: b for b in self.data["buildings"] if b["name"]}
+        self.assertAlmostEqual(named["롯데호텔서울"]["height"], 150, delta=5)
+        x = sum(p[0] for p in named["서울특별시청"]["outline"]) / len(named["서울특별시청"]["outline"])
+        y = sum(p[1] for p in named["서울특별시청"]["outline"]) / len(named["서울특별시청"]["outline"])
+        self.assertTrue(80 < y < 200 and abs(x) < 80, (x, y))      # 광장 바로 북쪽
+
+    def test_takeoff_and_targets_are_clear_of_buildings(self):
+        self.assertEqual(scenery.tallest_near(self.data, 0, 0, 50), 0)
+        for altitude in (20, 50, 120):
+            self.assertEqual(make_air_world.buried_targets(
+                make_air_world.place_targets(self.config, altitude), self.data), [])
+
+    def test_roofs_are_complete(self):
+        """오목한 건물도 지붕에 구멍이 없어야 한다: 삼각형 넓이의 합 = 다각형 넓이."""
+        for b in self.data["buildings"]:
+            o, mesh = b["outline"], scenery.Mesh()
+            mesh.polygon(o, 0)
+            area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(o, o[1:] + o[:1]))
+            self.assertAlmostEqual(sum(scenery.turn(*t) for t in mesh.triangles), area, delta=0.02 * area)
 
 
 class Soak(unittest.TestCase):

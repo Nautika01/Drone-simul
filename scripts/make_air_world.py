@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -35,13 +36,24 @@ MIN_TARGET_ALTITUDE = 3.0   # 표적이 땅에 박히지 않게
 
 
 def place_targets(config: dict, altitude: float) -> list[dict]:
-    """표적의 height(우리 드론 기준)를 지면 기준 고도로 바꾼다."""
-    return [{**t, "altitude": max(MIN_TARGET_ALTITUDE, altitude + t["height"])} for t in config["targets"]]
+    """표적의 height(우리 드론 기준)를 지면 기준 고도로 바꾸고, 우리가 보는 방향 앞으로 돌려 놓는다."""
+    heading = config.get("heading_deg", 0)
+    c, s = math.cos(math.radians(heading)), math.sin(math.radians(heading))
+    return [{**t, "altitude": max(MIN_TARGET_ALTITUDE, altitude + t["height"]),
+             "center": [round(c * t["center"][0] - s * t["center"][1], 1), round(s * t["center"][0] + c * t["center"][1], 1)],
+             "start_deg": t.get("start_deg", 0) + heading} for t in config["targets"]]
 
 
-def hover_route(altitude: float) -> dict:
-    """제자리에 떠서 동쪽(+X)을 보는 경로. 탐지를 끝내면(q) 돌아오므로 머무는 시간은 넉넉히 준다."""
-    return {"look_at": [100, 0], "speed": 3.0,
+def buried_targets(targets: list[dict], data: dict) -> list[str]:
+    """지나는 길에 자기보다 높은 건물이 있는 표적들. 건물을 뚫고 지나가게 된다."""
+    return [t["name"] for t in targets
+            if scenery.tallest_near(data, *t["center"], t["radius"] + 3) > t["altitude"] - 2]
+
+
+def hover_route(altitude: float, heading: float = 0) -> dict:
+    """제자리에 떠서 heading(0=동쪽, 90=북쪽) 을 보는 경로. 탐지를 끝내면(q) 돌아오므로 머무는 시간은 넉넉히 준다."""
+    look = [round(1000 * math.cos(math.radians(heading)), 1), round(1000 * math.sin(math.radians(heading)), 1)]
+    return {"look_at": look, "speed": 3.0,
             "legs": [{"type": "point", "east": 0, "north": 0, "alt": altitude, "hold": 3600}]}
 
 
@@ -50,7 +62,8 @@ def build(text: str, config: dict, models_dir: Path, altitude: float, env_name: 
     """PX4 기본 월드 텍스트에 표적을 넣은 월드와, 채점에 쓸 물체 목록(active.json 내용)을 만든다."""
     if '<world name="default">' not in text or "</world>" not in text:
         raise SystemExit("default.sdf 형식이 예상과 다릅니다. 파일을 열어 <world name=...> 를 확인하세요.")
-    models, objects, groups = build_targets({**config, "targets": place_targets(config, altitude)}, models_dir, scheme)
+    targets = place_targets(config, altitude)
+    models, objects, groups = build_targets({**config, "targets": targets}, models_dir, scheme)
     text = text.replace('<world name="default">', f'<world name="{world}">', 1)
     text = location.apply(text, place)
     preset = environment.load(env_name)
@@ -62,7 +75,10 @@ def build(text: str, config: dict, models_dir: Path, altitude: float, env_name: 
     if missed:
         print(f"[주의] 적용하지 못한 항목: {', '.join(missed)} (PX4 기본 월드의 형식이 예상과 다름)")
     head, tail = text.rsplit("</world>", 1)
-    background = scenery.write(config["scenery"], scenery_dir, (preset or {}).get("ground"))
+    data = scenery.load_map(REPO / config["scenery"].get("map", ""), place)
+    if data and (buried := buried_targets(targets, data)):
+        print(f"[주의] 건물보다 낮게 나는 표적이 있습니다: {', '.join(buried)}. ALT 를 높이세요.")
+    background = scenery.write(config["scenery"], scenery_dir, (preset or {}).get("ground"), place, data)
     body = "\n".join([background, *models])
     text = f"{head}\n    <!-- Drone-simul: 날아다니는 표적 -->\n{body}\n  </world>{tail}"
     return text, {"world": world, "environment": env_name, "scheme": scheme, "drone_altitude": altitude,
@@ -94,7 +110,7 @@ def main() -> None:
     out.write_text(xml, encoding="utf-8")
     ACTIVE.write_text(json.dumps(active, ensure_ascii=False, indent=2), encoding="utf-8")
     ROUTE.parent.mkdir(parents=True, exist_ok=True)
-    ROUTE.write_text(json.dumps(hover_route(args.altitude), indent=2), encoding="utf-8")
+    ROUTE.write_text(json.dumps(hover_route(args.altitude, config.get("heading_deg", 0)), indent=2), encoding="utf-8")
     print(f"월드 생성: {out}\n우리 드론 고도: {args.altitude:g}m / 환경: {args.env} / 분류: {args.scheme}")
     for o in active["objects"]:
         print(f"  표적 {o['name']:<10} {o['group']:<11} 고도 {o['motion']['altitude']:g}m")

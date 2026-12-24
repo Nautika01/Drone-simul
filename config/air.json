@@ -1,5 +1,6 @@
 {
-  "_설명": "드론 시점 월드. 우리 드론은 원점에서 이륙해 정해진 고도에 떠서 +X(동쪽)를 본다. targets 는 sky.json 과 같은 형식이지만 고도 대신 height 를 쓴다: 우리 드론보다 몇 m 위(+)/아래(-)인지. 우리 고도를 바꿔도 표적이 카메라 앞에 남게 하기 위한 것이다. center 는 원의 중심 [x, y] (m), scale 은 크기 배율, label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함).",
+  "_설명": "드론 시점 월드. 우리 드론은 원점에서 이륙해 정해진 고도에 떠서 heading_deg 방향을 본다 (0=동쪽, 90=북쪽, 180=서쪽). 표적의 center 와 start_deg 는 앞을 +X 로 놓고 적으며, heading_deg 만큼 함께 돌아간다. 180 은 서울광장에서 덕수궁 쪽으로, 표적이 나는 곳에 높은 건물이 없다. targets 는 sky.json 과 같은 형식이지만 고도 대신 height 를 쓴다: 우리 드론보다 몇 m 위(+)/아래(-)인지. 우리 고도를 바꿔도 표적이 카메라 앞에 남게 하기 위한 것이다. center 는 원의 중심 [x, y] (m), scale 은 크기 배율, label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함).",
+  "heading_deg": 180,
   "groups": {
     "fixed_wing": ["fixed_wing", "airplane"],
     "multirotor": ["multirotor", "drone"],
@@ -15,6 +16,13 @@
   ],
   "scenery": {
     "_설명": "배경. blocks x blocks 칸의 바둑판 도로 사이에 건물과 나무를 놓고 그 바깥을 산으로 두른다. 길이는 모두 m. blocks 는 홀수여야 이륙 지점(원점)이 도로 위가 아니라 구역 한가운데가 된다. clear 는 [x, y, 반지름]: 표적이 나는 곳이라 건물과 나무를 두지 않는 원. green_ratio 는 건물 대신 녹지로 두는 비율. seed 를 바꾸면 다른 배치가 된다.",
+    "_지도": "map 은 실제 지도 파일(scripts/make_map.py 로 만듦)이다. 이륙 지점이 그 근처면 아래의 가상 마을 대신 지도대로 세운다. peaks 는 그때 바깥에 세울 산: height 는 해발 m, spread 는 넓게 퍼진 정도 m.",
+    "map": "config/maps/seoul.json",
+    "peaks": [
+      {"name": "남산", "lat": 37.5512, "lon": 126.9882, "height": 262, "spread": 420},
+      {"name": "인왕산", "lat": 37.5849, "lon": 126.9577, "height": 338, "spread": 550},
+      {"name": "북악산", "lat": 37.5931, "lon": 126.9735, "height": 342, "spread": 650}
+    ],
     "seed": 7, "blocks": 7, "block": 180, "road_width": 12, "clear": [45, 0, 85],
     "building_height": [8, 60], "green_ratio": 0.25, "roadside_trees": 0.6,
     "hills": {"inner": 800, "outer": 2200, "height": 220}

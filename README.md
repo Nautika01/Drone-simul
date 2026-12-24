@@ -575,6 +575,20 @@ python3 src/detect.py --model models/aircraft_2class/weights/best.pt --fly world
 표적은 `config/air.json` 에서 바꾼다. `height` 는 우리 드론보다 몇 m 위(+)/아래(-)인지다. 거리 분석(`range_report.py`)은 고정 카메라용이라
 여기서는 쓸 수 없다. 카메라는 원래 자리보다 25cm 앞에 단다. 원래 자리에서는 우리 드론의 프로펠러가 화면에 걸려 비행체로 잘못 탐지된다.
 
+**배경.** 서울에서 띄우면(기본) 서울광장에서 이륙하며, 서울시청 반경 1km 의 실제 건물·도로·녹지가 나온다. 드론은 덕수궁 쪽(서쪽)을 본다.
+다른 `LOCATION` 이면 바둑판 도로의 가상 마을이 나온다. 설정은 `config/air.json` 의 `scenery` 에 있다.
+
+- 지도 자료는 © OpenStreetMap contributors (ODbL). `config/maps/seoul.json` 에 정리해 두어 따로 받을 필요가 없다
+- 건물 2,901채 중 높이나 층수가 지도에 있는 것은 650채이고, 나머지는 10m 로 세웠다
+- 남산·인왕산·북악산은 위치와 높이만 맞춘 둥근 모양이고, 땅은 평평하다. 건물과 나무에는 충돌이 없어 드론이 뚫고 지나간다
+- 다른 곳을 만들려면 `scripts/make_map.py` 의 설명을 본다
+
+**오래 켜 두고 확인하기.** 시뮬을 켜 둔 채 다른 탭에서 실행한다. 메모리 누수, 멈춤, 비정상 종료를 찾아 판정하고 `runs/soak_*.csv` 에 기록한다.
+
+```bash
+python3 scripts/soak.py --minutes 60
+```
+
 ## 문제 해결
 
 | 증상 | 확인할 것 |
@@ -621,6 +635,9 @@ src/analyze.py         신뢰도 기준별 정밀도·재현율 분석, 실행 �
 src/drift.py           환경 변화 감지: 기준 만들기, 구간별 판정, 정답과 비교한 검증
 app/review.py          담당자 검토 화면
 scripts/run_air.sh     드론 시점 시뮬 실행 (월드는 make_air_world.py, 표적은 config/air.json)
+scripts/scenery.py     드론 시점 월드의 배경 (실제 지도 또는 가상 마을)
+scripts/make_map.py    OpenStreetMap 자료를 config/maps/ 의 지도 파일로 변환
+scripts/soak.py        장시간 구동 확인 (메모리 누수, 멈춤, 비정상 종료)
 data/prepare.py        공개 데이터셋 점검·정제·분할
 data/sources.json      데이터셋 출처와 클래스 대응 규칙
 data/exclude.csv       사람이 확인해서 빼기로 한 라벨 오류 이미지
