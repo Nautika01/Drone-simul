@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""사전학습된 YOLO 모델에 우리 데이터를 추가로 가르친다 (전이학습).
+"""사전학습된 YOLOv8 모델에 우리 데이터를 추가로 가르친다 (전이학습).
 
 정제한 사진 데이터로 학습:
-  python3 src/train.py --data aircraft_3class_v1
-  python3 src/train.py --data aircraft_3class_v1 --imgsz 960 --batch 8 --name aircraft_3class_960   # 작은 물체용
+  python3 src/train.py --data aircraft_3class_v1 --name aircraft_3class_v8n
+  python3 src/train.py --data aircraft_3class_v1 --imgsz 960 --batch 8 --name aircraft_3class_v8n_960   # 작은 물체용
 
 시뮬레이션에서 모은 데이터로 학습하려면 먼저 데이터를 모은다:
   python3 src/detect.py --fly --save-dataset sim
@@ -57,7 +57,7 @@ def read_curve(path: Path, epochs: int) -> list[str]:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default="sim", help="데이터셋 이름 (datasets/<이름>/) 또는 data.yaml 경로")
-    ap.add_argument("--model", default="yolo26n.pt", help="시작 가중치 (사전학습 모델)")
+    ap.add_argument("--model", default="yolov8n.pt", help="시작 가중치 (사전학습 모델)")
     ap.add_argument("--epochs", type=int, default=30)
     ap.add_argument("--patience", type=int, default=20, help="검증 점수가 이 epoch 수만큼 좋아지지 않으면 일찍 멈춤")
     ap.add_argument("--imgsz", type=int, default=640, help="학습 해상도. 멀리 있는 작은 물체가 중요하면 960")

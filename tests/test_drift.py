@@ -74,7 +74,7 @@ GOOD = dict(p_detect=0.97, conf=(0.85, 0.05))
 class Basics(unittest.TestCase):
     def test_names(self):
         self.assertEqual(baseline_name("models/sim/weights/best.pt"), "sim")
-        self.assertEqual(baseline_name("yolo11n.pt"), "yolo11n")
+        self.assertEqual(baseline_name("yolov8n.pt"), "yolov8n")
 
     def test_js(self):
         self.assertAlmostEqual(js_divergence([1, 2, 3], [2, 4, 6]), 0.0, places=6)

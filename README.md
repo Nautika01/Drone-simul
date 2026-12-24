@@ -349,10 +349,10 @@ zip 은 풀지 않고 한 폴더에 모아 두면 된다. 어떤 데이터셋인
 mkdir -p datasets
 unzip -q <받은 폴더>/aircraft_3class_v1.zip -d datasets              # 0 회전익, 1 고정익, 2 새
 unzip -q <받은 폴더>/aircraft_manned_test_v1.zip -d datasets         # 비행기·헬기 (학습 금지, 잘못 알리는 비율 확인용)
-pip install -U ultralytics                                           # 사전학습 모델 yolo26n.pt 는 8.4 이상에서 열린다
+pip install ultralytics
 python3 src/train.py --data aircraft_3class_v1 --epochs 1 --name test_run      # 한 바퀴만 돌려 오류와 걸리는 시간 확인
-python3 src/train.py --data aircraft_3class_v1
-python3 src/evaluate.py --model models/aircraft_3class_v1/weights/best.pt --data aircraft_3class_v1 --no-target aircraft_manned_test_v1
+python3 src/train.py --data aircraft_3class_v1 --name aircraft_3class_v8n     # YOLOv8n 전이학습
+python3 src/evaluate.py --model models/aircraft_3class_v8n/weights/best.pt --data aircraft_3class_v1 --no-target aircraft_manned_test_v1
 ```
 
 - `--patience 20`: 검증 점수가 20 epoch 동안 좋아지지 않으면 일찍 멈춘다. 점수가 가장 좋았던 때의 모델이 `best.pt` 로 남는다
@@ -410,7 +410,7 @@ python3 src/drift.py check runs/<다른 환경의 실행>
 python3 src/detect.py --model models/sim/weights/best.pt --fly
 ```
 
-기준은 모델별로 `baselines/<모델 이름>.json` 에 저장된다 (`models/sim/weights/best.pt` → `sim`, `yolo11n.pt` → `yolo11n`).
+기준은 모델별로 `baselines/<모델 이름>.json` 에 저장된다 (`models/sim/weights/best.pt` → `sim`, `yolov8n.pt` → `yolov8n`).
 
 시뮬 시간 10초 구간마다 아래 신호를 계산해 기준과 비교한다.
 

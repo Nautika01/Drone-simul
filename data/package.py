@@ -78,7 +78,7 @@ def readme(name: str, names: list[str], stats: dict, rows: list[dict], sources: 
     ko = {"fixed_wing": "고정익형 (VTOL 포함)", "multirotor": "멀티콥터", "vtol": "VTOL"}
     lines = [f"# {name}", "", f"비행체 탐지용 데이터셋 (YOLO 형식). 만든 날: {date.today()}", "",
              "## 바로 학습하기", "", "압축을 푼 폴더에서 실행한다.", "", "```bash", "pip install ultralytics",
-             "yolo detect train data=data.yaml model=yolo11n.pt epochs=100 imgsz=640",
+             "yolo detect train data=data.yaml model=yolov8n.pt epochs=100 imgsz=640",
              "yolo detect val data=data.yaml split=test model=runs/detect/train/weights/best.pt", "```", "",
              "NVIDIA GPU 가 있는데 학습 시작 화면에 `CPU` 라고 나오면 PyTorch 를 GPU 용으로 다시 설치한다 "
              "(Windows 에서 흔하다. 설치 명령은 https://pytorch.org/get-started/locally/ 에서 고른다).",

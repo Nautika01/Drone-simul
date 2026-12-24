@@ -158,7 +158,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--topic", help="카메라 토픽 (생략하면 자동 탐색)")
     ap.add_argument("--source", help="시뮬 대신 사용할 영상 파일 경로")
-    ap.add_argument("--model", default="yolo11n.pt", help="Ultralytics 모델 이름 또는 가중치 경로")
+    ap.add_argument("--model", default="yolov8n.pt", help="Ultralytics 모델 이름 또는 가중치 경로")
     ap.add_argument("--tracker", default="botsort.yaml", help="추적기 설정 (botsort.yaml / bytetrack.yaml)")
     ap.add_argument("--classes", default="auto",
                     help="대상 클래스 이름(쉼표 구분). auto=물체 배치 파일의 groups 에 있는 것, all=전부")

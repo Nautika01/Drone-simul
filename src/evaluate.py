@@ -12,7 +12,7 @@
   python3 src/evaluate.py --model models/aircraft_2class/weights/best.pt --data aircraft_2class
 
 대상이 없는 사진(비행기·헬기 등)에서 얼마나 잘못 알리는지도 재려면:
-  python3 src/evaluate.py --model models/aircraft_3class_v1/weights/best.pt --data aircraft_3class_v1 \\
+  python3 src/evaluate.py --model models/aircraft_3class_v8n/weights/best.pt --data aircraft_3class_v1 \\
       --no-target aircraft_manned_test_v1
 """
 

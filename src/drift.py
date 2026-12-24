@@ -66,7 +66,7 @@ LEVEL_KO = {"normal": "정상", "caution": "주의", "warning": "경고", "unkno
 
 
 def baseline_name(model: str) -> str:
-    """모델 경로에서 기준 파일 이름을 정한다. models/sim/weights/best.pt -> sim, yolo11n.pt -> yolo11n"""
+    """모델 경로에서 기준 파일 이름을 정한다. models/sim/weights/best.pt -> sim, yolov8n.pt -> yolov8n"""
     p = Path(str(model))
     return p.parent.parent.name if p.parent.name == "weights" and p.parent.parent.name else p.stem
 
