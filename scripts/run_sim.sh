@@ -77,5 +77,26 @@ fi
 echo "WSL IP (Windows 쪽 QGC 연결용): $(hostname -I | awk '{print $1}')  포트 18570"
 echo "모델: $MODEL / 월드: $WORLD  (첫 실행은 빌드 때문에 오래 걸림)"
 
+# PX4 와 Gazebo 는 한쪽만 꺼지면 다른 쪽이 그대로 남는다. Gazebo 가 죽으면 알리고 PX4 도 끄며, 끝날 때는 둘 다 정리한다
+SERVER="gz sim.*-s .*/worlds/$WORLD.sdf"
+(
+  until pgrep -f "$SERVER" >/dev/null; do sleep 2; done
+  while pgrep -f "$SERVER" >/dev/null; do sleep 2; done
+  echo "[오류] Gazebo 가 꺼져서 PX4 도 종료합니다. 창을 닫지 않았는데 이 메시지가 나왔다면 비정상 종료입니다." >&2
+  pkill -x px4
+) &
+WATCHDOG=$!
+cleanup() {
+  kill "$WATCHDOG" 2>/dev/null || true
+  pkill -x px4 2>/dev/null || true
+  pkill -f "$SERVER" 2>/dev/null || true
+  for _ in 1 2 3 4 5; do
+    pgrep -f "$SERVER" >/dev/null || return 0
+    sleep 1
+  done
+  pkill -9 -f "$SERVER" 2>/dev/null || true
+}
+trap cleanup EXIT
+
 cd "$PX4_DIR"
 PX4_GZ_WORLD="$WORLD" make px4_sitl "$MODEL"

@@ -13,5 +13,10 @@
     {"name": "plane_low",  "model": "advanced_plane", "group": "fixed_wing", "label": 42, "scale": 2.5, "center": [70, 10],  "radius": 30, "height": -8, "speed": 14, "start_deg": 180, "clockwise": true},
     {"name": "vtol_high",  "model": "standard_vtol",  "group": "vtol",       "label": 51, "scale": 2.0, "center": [60, -16], "radius": 24, "height": 13, "speed": 10, "start_deg": 300}
   ],
-  "buildings": {"seed": 7, "count": 14, "min_distance": 130, "max_distance": 420, "spread_deg": 55, "min_height": 8, "max_height": 45}
+  "scenery": {
+    "_설명": "배경. blocks x blocks 칸의 바둑판 도로 사이에 건물과 나무를 놓고 그 바깥을 산으로 두른다. 길이는 모두 m. blocks 는 홀수여야 이륙 지점(원점)이 도로 위가 아니라 구역 한가운데가 된다. clear 는 [x, y, 반지름]: 표적이 나는 곳이라 건물과 나무를 두지 않는 원. green_ratio 는 건물 대신 녹지로 두는 비율. seed 를 바꾸면 다른 배치가 된다.",
+    "seed": 7, "blocks": 7, "block": 180, "road_width": 12, "clear": [45, 0, 85],
+    "building_height": [8, 60], "green_ratio": 0.25, "roadside_trees": 0.6,
+    "hills": {"inner": 800, "outer": 2200, "height": 220}
+  }
 }

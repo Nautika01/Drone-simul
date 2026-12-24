@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """드론 시점 월드를 만든다: 우리 드론(PX4)이 떠서 앞을 보고, 그 앞을 멀티콥터·고정익·VTOL 표적이 날아다닌다.
 
-PX4 기본 월드(default.sdf)를 복사해 표적과 건물을 넣고, 드론이 떠 있을 자리를 비행 경로 파일로 함께 남긴다.
+PX4 기본 월드(default.sdf)를 복사해 표적과 배경(산, 도로, 건물, 나무)을 넣고, 드론이 떠 있을 자리를 비행 경로 파일로 함께 남긴다.
 표적의 고도는 우리 드론 기준이라, 우리 고도를 바꾸면 표적도 같이 올라가거나 내려간다.
 
 사용 예:
@@ -23,7 +23,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import environment  # noqa: E402
 import location  # noqa: E402
-from make_sky_world import build_targets, buildings_xml  # noqa: E402
+import scenery  # noqa: E402
+from make_sky_world import build_targets  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 CONFIG = REPO / "config" / "air.json"
@@ -45,14 +46,15 @@ def hover_route(altitude: float) -> dict:
 
 
 def build(text: str, config: dict, models_dir: Path, altitude: float, env_name: str, scheme: str,
-          place: dict | None, world: str = "air") -> tuple[str, dict]:
+          place: dict | None, scenery_dir: Path, world: str = "air") -> tuple[str, dict]:
     """PX4 기본 월드 텍스트에 표적을 넣은 월드와, 채점에 쓸 물체 목록(active.json 내용)을 만든다."""
     if '<world name="default">' not in text or "</world>" not in text:
         raise SystemExit("default.sdf 형식이 예상과 다릅니다. 파일을 열어 <world name=...> 를 확인하세요.")
     models, objects, groups = build_targets({**config, "targets": place_targets(config, altitude)}, models_dir, scheme)
     text = text.replace('<world name="default">', f'<world name="{world}">', 1)
     text = location.apply(text, place)
-    text, missed = environment.apply(text, environment.load(env_name))
+    preset = environment.load(env_name)
+    text, missed = environment.apply(text, preset)
     # 기본 지면 그림은 500m 크기라 높이 뜨면 끝이 보인다. 지평선까지 이어지도록 넓힌다
     text, n = re.subn(r"(<plane>.*?<size>)[^<]*(</size>)", r"\g<1>6000 6000\g<2>", text, count=1, flags=re.S)
     if not n:
@@ -60,7 +62,8 @@ def build(text: str, config: dict, models_dir: Path, altitude: float, env_name: 
     if missed:
         print(f"[주의] 적용하지 못한 항목: {', '.join(missed)} (PX4 기본 월드의 형식이 예상과 다름)")
     head, tail = text.rsplit("</world>", 1)
-    body = "\n".join([buildings_xml(config.get("buildings")), *models])
+    background = scenery.write(config["scenery"], scenery_dir, (preset or {}).get("ground"))
+    body = "\n".join([background, *models])
     text = f"{head}\n    <!-- Drone-simul: 날아다니는 표적 -->\n{body}\n  </world>{tail}"
     return text, {"world": world, "environment": env_name, "scheme": scheme, "drone_altitude": altitude,
                   "objects": objects, "groups": groups}
@@ -86,7 +89,7 @@ def main() -> None:
         raise SystemExit(f"기본 월드를 찾지 못했습니다: {source}\nPX4 가 설치됐는지 확인하세요 (scripts/setup_px4.sh).")
     config = json.loads(Path(args.config).read_text(encoding="utf-8"))
     xml, active = build(source.read_text(encoding="utf-8-sig"), config, gz / "models", args.altitude, args.env,
-                        args.scheme, location.resolve(args.location))
+                        args.scheme, location.resolve(args.location), REPO / "worlds" / "scenery")
     out = gz / "worlds" / "air.sdf"
     out.write_text(xml, encoding="utf-8")
     ACTIVE.write_text(json.dumps(active, ensure_ascii=False, indent=2), encoding="utf-8")

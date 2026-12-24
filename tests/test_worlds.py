@@ -21,6 +21,8 @@ import environment  # noqa: E402
 import gt_sensor  # noqa: E402
 import location  # noqa: E402
 import make_air_world  # noqa: E402
+import scenery  # noqa: E402
+import soak  # noqa: E402
 import make_layout  # noqa: E402
 import make_sky_world  # noqa: E402
 import make_world  # noqa: E402
@@ -299,7 +301,7 @@ class AirWorld(unittest.TestCase):
                 (Path(d) / name).mkdir()
                 (Path(d) / name / "model.sdf").write_text(text, encoding="utf-8")
             xml, active = make_air_world.build(self.DEFAULT, config, Path(d), altitude, "day", "2class",
-                                               location.resolve("seoul"))
+                                               location.resolve("seoul"), Path(d) / "scenery")
         return config, ET.fromstring(xml).find("world"), active
 
     def test_targets_follow_our_altitude(self):
@@ -321,6 +323,43 @@ class AirWorld(unittest.TestCase):
         _, world, active = self.build(20)
         self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor"})
         self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.5665)
+
+    def test_scenery_leaves_target_area_open_and_is_repeatable(self):
+        config, world, _ = self.build(20)
+        cfg = config["scenery"]
+        self.assertEqual({v.get("name") for v in world.findall("model[@name='scenery']/link/visual")},
+                         {*scenery.COLORS, "hills"})
+        cx, cy, clear = cfg["clear"]
+        town = scenery.town(cfg, cfg["seed"])
+        for name, mesh in town.items():
+            if name not in ("road", "marking"):
+                nearest = min(math.hypot(p[0] - cx, p[1] - cy) for tri in mesh.triangles for p in tri)
+                self.assertGreater(nearest, clear, name)
+        for t in config["targets"]:                              # 표적의 궤도가 비워 둔 원 안에 들어간다
+            self.assertLess(math.hypot(t["center"][0] - cx, t["center"][1] - cy) + t["radius"], clear, t["name"])
+        self.assertEqual(town["leaf_dark"].triangles, scenery.town(cfg, cfg["seed"])["leaf_dark"].triangles)
+
+    def test_scenery_faces_point_outward(self):
+        """면의 앞뒤가 뒤집히면 화면에서 사라진다. 상자와 원뿔은 바깥, 산은 위를 봐야 한다."""
+        def normal_z(tri):
+            (ax, ay, _), (bx, by, _), (cx, cy, _) = tri
+            return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+        box = scenery.Mesh()
+        box.box(0, 0, 0, 2, 2, 2)
+        self.assertTrue(all(normal_z(t) > 0 for t in box.triangles[:2]))
+        cone = scenery.Mesh()
+        cone.cone(0, 0, 0, 1, 0, 1, 6)
+        hills = scenery.hills({"inner": 800, "outer": 2200, "height": 200}, 1)
+        self.assertTrue(all(normal_z(t) > 0 for t in cone.triangles + hills.triangles))
+
+
+class Soak(unittest.TestCase):
+    """장시간 관찰 도구의 누수 계산."""
+
+    def test_slope_per_hour(self):
+        self.assertAlmostEqual(soak.slope_per_hour([(t, 1000 + t / 36) for t in range(0, 600, 10)]), 100, places=3)
+        self.assertEqual(soak.slope_per_hour([(t, 1000) for t in range(0, 600, 10)]), 0)
+        self.assertEqual(soak.slope_per_hour([(0, 1), (10, 5)]), 0)
 
 
 class CameraPlacement(unittest.TestCase):
