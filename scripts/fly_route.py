@@ -45,7 +45,7 @@ def build_waypoints(route: dict) -> list[dict]:
         hold = float(leg.get("hold", 1.0))
         if leg["type"] == "point":
             points.append({"east": float(leg["east"]), "north": float(leg["north"]),
-                           "alt": float(leg["alt"]), "hold": hold})
+                           "alt": float(leg["alt"]), "hold": hold, **({"yaw": float(leg["yaw"])} if "yaw" in leg else {})})
         elif leg["type"] == "circle":
             step = float(leg.get("step_deg", 30))
             start = float(leg.get("start_deg", 270))
@@ -58,6 +58,8 @@ def build_waypoints(route: dict) -> list[dict]:
         else:
             raise SystemExit(f"알 수 없는 경로 종류: {leg['type']}")
     for p in points:
+        if "yaw" in p:      # 지점마다 볼 방향을 직접 정한 경우
+            continue
         de, dn = cx - p["east"], cy - p["north"]
         # 바라볼 지점 바로 위에 있으면 동쪽을 본다. yaw 는 북쪽 기준 시계 방향 각도
         p["yaw"] = round(math.degrees(math.atan2(de, dn)), 6) % 360 if math.hypot(de, dn) > 0.5 else 90.0

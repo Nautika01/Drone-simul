@@ -94,6 +94,7 @@ def main() -> None:
     ap.add_argument("--env", default="day", help=f"환경 프리셋: {', '.join(environment.names())}")
     ap.add_argument("--scheme", default="2class", choices=["3class", "2class"],
                     help="2class=VTOL 을 고정익형으로 채점, 3class=따로 채점")
+    ap.add_argument("--around", action="store_true", help="앞쪽 표적 대신, 우리 드론 둘레를 도는 표적(설정의 around)을 띄움")
     ap.add_argument("--only", default="", help="이 이름의 표적만 띄움 (쉼표로 구분. 예: quad_far,plane_mid,bird_near)")
     ap.add_argument("--location", default="default", help="지도상 위치 (프리셋 이름 또는 위도,경도[,고도])")
     args = ap.parse_args()
@@ -105,6 +106,8 @@ def main() -> None:
     if not source.is_file():
         raise SystemExit(f"기본 월드를 찾지 못했습니다: {source}\nPX4 가 설치됐는지 확인하세요 (scripts/setup_px4.sh).")
     config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    if args.around:
+        config["targets"] = config["around"]
     if args.only:
         wanted = {n.strip() for n in args.only.split(",") if n.strip()}
         if unknown := wanted - {t["name"] for t in config["targets"]}:

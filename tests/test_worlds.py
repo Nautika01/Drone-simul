@@ -313,6 +313,18 @@ class AirWorld(unittest.TestCase):
             self.assertEqual(heights, {t["name"]: t["height"] for t in config["targets"]})
             self.assertEqual(make_air_world.hover_route(altitude)["legs"][0]["alt"], altitude)
 
+    def test_look_route_sees_every_side_and_avoids_targets_around(self):
+        from fly_route import build_waypoints
+        points = build_waypoints(json.loads((make_air_world.REPO / "config" / "air_route_look.json").read_text(encoding="utf-8")))
+        self.assertEqual({p["yaw"] for p in points}, {45.0 * i for i in range(8)})
+        config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
+        data = scenery.load_map(make_air_world.REPO / config["scenery"]["map"], location.resolve("seoul"))
+        targets = make_air_world.place_targets({**config, "targets": config["around"]}, 20)
+        self.assertEqual(make_air_world.buried_targets(targets, data), [])
+        for t in targets:
+            for p in points:
+                self.assertGreater(t["radius"] - math.dist((p["east"], p["north"]), t["center"]), 5.0, t["name"])
+
     def test_moving_route_stays_away_from_targets(self):
         from fly_route import build_waypoints
         points = build_waypoints(json.loads((make_air_world.REPO / "config" / "air_route_move.json").read_text(encoding="utf-8")))

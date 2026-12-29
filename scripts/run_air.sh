@@ -3,6 +3,7 @@
 # 사용: bash scripts/run_air.sh
 #   ALT=50 bash scripts/run_air.sh        # 우리 드론 고도 (m, 기본 20). 표적도 같은 만큼 올라간다
 #   ENV=overcast bash scripts/run_air.sh  # 환경 프리셋 (config/environments.json)
+#   AROUND=1 bash scripts/run_air.sh       # 표적이 우리 드론 둘레를 돈다 (둘러보는 비행: config/air_route_look.json)
 #   ONLY=quad_far,plane_mid,bird_near bash scripts/run_air.sh   # 이 표적만 띄운다 (이름은 config/air.json)
 #   HEADLESS=1, LOCATION=busan, GT=0 은 run_sim.sh 와 같다
 set -euo pipefail
@@ -12,7 +13,7 @@ PX4_DIR="${PX4_DIR:-$HOME/PX4-Autopilot}"
 LOCATION="${LOCATION:-seoul}"
 
 python3 "$REPO_DIR/scripts/make_air_world.py" --px4-dir "$PX4_DIR" --altitude "${ALT:-20}" --env "${ENV:-day}" \
-  --scheme "${SCHEME:-2class}" --location "$LOCATION" --only "${ONLY:-}"
+  --scheme "${SCHEME:-2class}" --location "$LOCATION" --only "${ONLY:-}" ${AROUND:+--around}
 eval "$(python3 "$REPO_DIR/scripts/location.py" "$LOCATION")"
 
 echo "다른 탭에서:  python3 src/detect.py --model <가중치> --fly worlds/air_route.json   (q 로 끝내면 드론이 돌아온다)"
