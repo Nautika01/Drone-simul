@@ -313,6 +313,16 @@ class AirWorld(unittest.TestCase):
             self.assertEqual(heights, {t["name"]: t["height"] for t in config["targets"]})
             self.assertEqual(make_air_world.hover_route(altitude)["legs"][0]["alt"], altitude)
 
+    def test_moving_route_stays_away_from_targets(self):
+        from fly_route import build_waypoints
+        points = build_waypoints(json.loads((make_air_world.REPO / "config" / "air_route_move.json").read_text(encoding="utf-8")))
+        config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
+        for t in make_air_world.place_targets(config, 20):
+            for p in points:
+                gap = math.dist((p["east"], p["north"]), t["center"]) - t["radius"]
+                self.assertGreater(gap, 5.0, (t["name"], p))
+        self.assertTrue(all(abs(p["yaw"] - 270) < 2 for p in points))        # 표적이 있는 서쪽을 계속 본다
+
     def test_targets_stay_above_ground_and_away_from_our_drone(self):
         config, _, active = self.build(5)
         for o in active["objects"]:
