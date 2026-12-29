@@ -159,7 +159,8 @@ def main() -> None:
     ap.add_argument("--topic", help="카메라 토픽 (생략하면 자동 탐색)")
     ap.add_argument("--source", help="시뮬 대신 사용할 영상 파일 경로")
     ap.add_argument("--model", default="yolov8n.pt", help="Ultralytics 모델 이름 또는 가중치 경로")
-    ap.add_argument("--tracker", default="botsort.yaml", help="추적기 설정 (botsort.yaml / bytetrack.yaml)")
+    ap.add_argument("--tracker", default=str(REPO / "config" / "tracker.yaml"),
+                    help="추적기 설정 파일 (기본: config/tracker.yaml. Ultralytics 의 botsort.yaml, bytetrack.yaml 도 된다)")
     ap.add_argument("--classes", default="auto",
                     help="대상 클래스 이름(쉼표 구분). auto=물체 배치 파일의 groups 에 있는 것, all=전부")
     ap.add_argument("--conf-low", type=float, default=0.25, help="이 값 미만 탐지는 버림")
@@ -168,7 +169,9 @@ def main() -> None:
     ap.add_argument("--timeout", type=float, default=6.0, help="이 시간(초) 안 보이면 이벤트 종료")
     ap.add_argument("--merge-contained", type=float, default=0.9,
                     help="다른 박스에 이 비율 이상 포함된 같은 종류의 약한 탐지를 버림 (0=끔)")
-    ap.add_argument("--max-fps", type=float, default=5.0, help="초당 처리 프레임 상한 (0=제한 없음)")
+    ap.add_argument("--max-fps", type=float, default=15.0, help="초당 처리 프레임 상한 (0=제한 없음)")
+    ap.add_argument("--max-box", type=float, default=0.3,
+                    help="가로나 세로가 화면의 이 비율보다 큰 탐지는 버림 (1=끔). 풍경 전체를 비행기로 보는 오탐을 막는다")
     ap.add_argument("--no-truth", action="store_true", help="정답 비교를 하지 않음")
     ap.add_argument("--truth-file", help="정답 센서 대신 파일에서 정답을 읽음 (시험용)")
     ap.add_argument("--iou", type=float, default=0.3, help="탐지와 정답을 같은 물체로 볼 최소 겹침 비율")
@@ -199,7 +202,14 @@ def main() -> None:
     names = model.names
     # 추적기는 앞 프레임과 이어지지 않는 탐지를 버린다. 채점은 모델이 찾은 것 전부로 해야 하므로, 추적기보다 먼저 불려 원본을 챙긴다
     raw = {"boxes": None}
-    model.add_callback("on_predict_postprocess_end", lambda predictor: raw.update(boxes=predictor.results[0].boxes))
+
+    def before_tracking(predictor) -> None:
+        result = predictor.results[0]
+        size = result.boxes.xywhn[:, 2:]
+        predictor.results[0] = result[(size <= args.max_box).all(1)]
+        raw["boxes"] = predictor.results[0].boxes
+
+    model.add_callback("on_predict_postprocess_end", before_tracking)
     class_ids = None
     if args.classes != "all":
         wanted = set(class_group) if args.classes == "auto" else {c.strip() for c in args.classes.split(",")}
