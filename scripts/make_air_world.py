@@ -94,6 +94,7 @@ def main() -> None:
     ap.add_argument("--env", default="day", help=f"환경 프리셋: {', '.join(environment.names())}")
     ap.add_argument("--scheme", default="2class", choices=["3class", "2class"],
                     help="2class=VTOL 을 고정익형으로 채점, 3class=따로 채점")
+    ap.add_argument("--only", default="", help="이 이름의 표적만 띄움 (쉼표로 구분. 예: quad_far,plane_mid,bird_near)")
     ap.add_argument("--location", default="default", help="지도상 위치 (프리셋 이름 또는 위도,경도[,고도])")
     args = ap.parse_args()
     if not MIN_ALTITUDE <= args.altitude <= MAX_ALTITUDE:
@@ -104,6 +105,11 @@ def main() -> None:
     if not source.is_file():
         raise SystemExit(f"기본 월드를 찾지 못했습니다: {source}\nPX4 가 설치됐는지 확인하세요 (scripts/setup_px4.sh).")
     config = json.loads(Path(args.config).read_text(encoding="utf-8"))
+    if args.only:
+        wanted = {n.strip() for n in args.only.split(",") if n.strip()}
+        if unknown := wanted - {t["name"] for t in config["targets"]}:
+            raise SystemExit(f"그런 표적이 없습니다: {', '.join(sorted(unknown))}\n있는 표적: {', '.join(t['name'] for t in config['targets'])}")
+        config["targets"] = [t for t in config["targets"] if t["name"] in wanted]
     xml, active = build(source.read_text(encoding="utf-8-sig"), config, gz / "models", args.altitude, args.env,
                         args.scheme, location.resolve(args.location), REPO / "worlds" / "scenery")
     out = gz / "worlds" / "air.sdf"
