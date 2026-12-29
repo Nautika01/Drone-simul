@@ -170,6 +170,7 @@ def main() -> None:
     ap.add_argument("--merge-contained", type=float, default=0.9,
                     help="다른 박스에 이 비율 이상 포함된 같은 종류의 약한 탐지를 버림 (0=끔)")
     ap.add_argument("--max-fps", type=float, default=15.0, help="초당 처리 프레임 상한 (0=제한 없음)")
+    ap.add_argument("--imgsz", type=int, help="모델에 넣을 사진 크기 (생략하면 학습할 때의 크기). 작은 표적이 많으면 1280")
     ap.add_argument("--max-box", type=float, default=0.3,
                     help="가로나 세로가 화면의 이 비율보다 큰 탐지는 버림 (1=끔). 풍경 전체를 비행기로 보는 오탐을 막는다")
     ap.add_argument("--no-truth", action="store_true", help="정답 비교를 하지 않음")
@@ -362,7 +363,7 @@ def main() -> None:
                 last_sim = sim_t
 
                 # agnostic_nms: 한 물체에 클래스만 다른 박스가 겹쳐 나오는 것을 하나로 합친다
-                result = model.track(frame, persist=True, tracker=args.tracker, conf=args.conf_low,
+                result = model.track(frame, persist=True, tracker=args.tracker, conf=args.conf_low, **({"imgsz": args.imgsz} if args.imgsz else {}),
                                      classes=class_ids, agnostic_nms=True, verbose=False)[0]
                 detections = []
                 boxes = result.boxes
