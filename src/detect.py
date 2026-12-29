@@ -197,6 +197,9 @@ def main() -> None:
     by_label, class_group = load_objects()
     model = YOLO(args.model)
     names = model.names
+    # 추적기는 앞 프레임과 이어지지 않는 탐지를 버린다. 채점은 모델이 찾은 것 전부로 해야 하므로, 추적기보다 먼저 불려 원본을 챙긴다
+    raw = {"boxes": None}
+    model.add_callback("on_predict_postprocess_end", lambda predictor: raw.update(boxes=predictor.results[0].boxes))
     class_ids = None
     if args.classes != "all":
         wanted = set(class_group) if args.classes == "auto" else {c.strip() for c in args.classes.split(",")}
@@ -213,6 +216,7 @@ def main() -> None:
     truth_src = open_truth(args)
     stats = TruthStats(by_label)
     truth_missing = 0
+    tracked_hits = 0
 
     rules = Rules(conf_high=args.conf_high, min_frames=args.min_frames, timeout=args.timeout)
     agg = TrackAggregator(rules)
@@ -359,6 +363,9 @@ def main() -> None:
                                            "conf": round(float(conf), 3),
                                            "box": [int(v) for v in xyxy]})
                 detections = suppress_contained(detections, lambda c: class_group.get(c, c), args.merge_contained)
+                found = [{"track_id": None, "class": names[int(cls)], "conf": round(float(conf), 3), "box": [int(v) for v in xyxy]}
+                         for xyxy, conf, cls in zip(raw["boxes"].xyxy.tolist(), raw["boxes"].conf.tolist(), raw["boxes"].cls.tolist())]
+                found = suppress_contained(found, lambda c: class_group.get(c, c), args.merge_contained)
                 processed += 1
                 if monitor is not None:
                     env_report(monitor.update(sim_t, detections, processed), drift_log)
@@ -377,14 +384,18 @@ def main() -> None:
                     else:
                         if dataset is not None:
                             dataset.maybe_save(frame, sim_t, count, gt, gt_dt, by_label)
-                        scored = match_frame(gt, detections, by_label, class_group, iou_min=args.iou)
+                        scored = match_frame(gt, found, by_label, class_group, iou_min=args.iou)
                         stats.add(scored)
-                        for e in scored["tp"]:
+                        # 이벤트에는 추적된 탐지만 쓰이므로, 그 정답 여부는 따로 맞춰 본다
+                        tracked = match_frame(gt, detections, by_label, class_group, iou_min=args.iou)
+                        tracked_hits += len(tracked["tp"])
+                        for e in tracked["tp"]:
                             detections[e["det"]]["truth"] = e["name"]
-                        for e in scored["fp"]:
+                        for e in tracked["fp"]:
                             detections[e["det"]]["truth"] = None
                             detections[e["det"]]["fp_kind"] = e["kind"]
-                            sampler.save("false_alarm", f"id{e['track_id']}_{e['class']}", sim_t, frame,
+                        for e in scored["fp"]:
+                            sampler.save("false_alarm", f"{e['class']}_{e['overlaps'] or 'background'}", sim_t, frame,
                                          e["box"], f"FALSE ALARM {e['class']} {e['conf']:.2f} ({e['kind']})", MAGENTA)
                         for e in scored["fn"]:
                             sampler.save("missed", e["name"], sim_t, frame, e["box"], f"MISSED {e['name']}", RED)
@@ -489,6 +500,7 @@ def main() -> None:
                   "정답 메시지는 오는데 채점이 0이면 --truth-tolerance 0.05 로 다시 실행해 보세요.")
         else:
             print("\n" + stats.summary())
+            print(f"  맞힌 탐지 {sum(stats.detected.values())}건 중 추적까지 이어진 것 {tracked_hits}건 (알림과 이벤트는 추적된 것만 쓴다)")
             if truth_missing:
                 print(f"  (정답과 시각이 {args.truth_tolerance}초 넘게 차이 나 채점에서 뺀 프레임 {truth_missing}개. "
                       "정답 센서가 카메라보다 느리게 갱신되므로 정상이다)")
