@@ -604,7 +604,8 @@ python3 src/detect.py --model models/aircraft_2class/weights/best.pt --fly world
 - QGC 로 직접 이륙하려면 탭 2에서 `--fly worlds/air_route.json` 을 빼고 실행한다
 - QGC 없이도 자동 이륙은 된다
 
-표적은 `config/air.json` 에서 바꾼다. `height` 는 우리 드론보다 몇 m 위(+)/아래(-)인지다. 거리 분석(`range_report.py`)은 고정 카메라용이라
+표적은 회전익 3대, 고정익 3대(VTOL 1대 포함), 새 4마리이고 `config/air.json` 에서 바꾼다. 새 모양은 `scripts/bird.py` 가 만들며 날갯짓은 하지 않는다.
+`height` 는 우리 드론보다 몇 m 위(+)/아래(-)인지다. 거리 분석(`range_report.py`)은 고정 카메라용이라
 여기서는 쓸 수 없다. 카메라는 원래 자리보다 25cm 앞에 단다. 원래 자리에서는 우리 드론의 프로펠러가 화면에 걸려 비행체로 잘못 탐지된다.
 
 **배경.** 서울에서 띄우면(기본) 서울광장에서 이륙하며, 서울시청 반경 1km 의 실제 건물·도로·녹지가 나온다. 드론은 덕수궁 쪽(서쪽)을 본다.

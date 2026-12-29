@@ -24,6 +24,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aircraft  # noqa: E402
+import bird  # noqa: E402
 import environment  # noqa: E402
 import location  # noqa: E402
 
@@ -168,10 +169,11 @@ def build_targets(config: dict, models_dir: Path, scheme: str) -> tuple[list[str
         if not straight and (t["radius"] <= 0 or t["speed"] < 0):
             raise SystemExit(f"radius 는 0보다 크고 speed 는 0 이상이어야 합니다: {t['name']}")
         if t["model"] not in cache:
-            cache[t["model"]] = aircraft.collect_visuals(models_dir, t["model"])
+            cache[t["model"]] = (bird.visuals(t["model"]) if t["model"] in bird.WINGS
+                                 else aircraft.collect_visuals(models_dir, t["model"]))
             if not cache[t["model"]]:
                 raise SystemExit(f"기체 모델에 보이는 부분이 없습니다: {t['model']}")
-        # 고정익과 VTOL 은 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
+        # 고정익과 VTOL, 새는 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
         if straight:
             pose, linear, angular = aircraft.line(tuple(t["start"]), t["heading_deg"], t["altitude"], t["speed"])
             motion = {"type": "line", "start": list(t["start"]), "heading_deg": t["heading_deg"],

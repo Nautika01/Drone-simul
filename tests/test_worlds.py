@@ -17,6 +17,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "scripts"))
 
 import aircraft  # noqa: E402
+import bird  # noqa: E402
 import environment  # noqa: E402
 import gt_sensor  # noqa: E402
 import location  # noqa: E402
@@ -321,8 +322,19 @@ class AirWorld(unittest.TestCase):
 
     def test_vtol_scored_as_fixed_wing_and_seoul_origin(self):
         _, world, active = self.build(20, "seoul")
-        self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor"})
+        self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor", "bird"})
         self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.56555)
+
+    def test_birds_have_real_size_and_are_scored(self):
+        for pose in bird.WINGS:
+            points = [p for tris in bird.meshes(pose).values() for tri in tris for p in tri]
+            span, length = (max(p[i] for p in points) - min(p[i] for p in points) for i in (1, 0))
+            self.assertTrue(1.0 < span < 1.5 and 0.5 < length < 0.7, (pose, span, length))
+            with tempfile.TemporaryDirectory() as d:
+                for v in bird.visuals(pose, Path(d)):
+                    self.assertTrue(Path(v["geometry"].findtext("mesh/uri").removeprefix("file://")).is_file())
+        config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
+        self.assertEqual({t["model"] for t in config["targets"] if t["group"] == "bird"}, set(bird.WINGS))
 
     def test_scenery_leaves_target_area_open_and_is_repeatable(self):
         config, world, _ = self.build(20)
