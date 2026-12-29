@@ -325,16 +325,29 @@ class AirWorld(unittest.TestCase):
         self.assertEqual({o["group"] for o in active["objects"]}, {"fixed_wing", "multirotor", "bird"})
         self.assertAlmostEqual(float(world.findtext("spherical_coordinates/latitude_deg")), 37.56555)
 
-    def test_birds_have_real_size_and_are_scored(self):
-        for pose in bird.WINGS:
-            points = [p for tris in bird.meshes(pose).values() for tri in tris for p in tri]
-            span, length = (max(p[i] for p in points) - min(p[i] for p in points) for i in (1, 0))
-            self.assertTrue(1.0 < span < 1.5 and 0.5 < length < 0.7, (pose, span, length))
-            with tempfile.TemporaryDirectory() as d:
-                for v in bird.visuals(pose, Path(d)):
-                    self.assertTrue(Path(v["geometry"].findtext("mesh/uri").removeprefix("file://")).is_file())
+    def test_birds_have_real_size_and_flap(self):
+        points = [p for tris in bird.meshes().values() for tri in tris for p in tri]
+        span, length = (max(p[i] for p in points) - min(p[i] for p in points) for i in (1, 0))
+        self.assertTrue(1.2 < span < 1.5 and 0.5 < length < 0.7, (span, length))
+        inner = [a for _, (a, _) in bird.keyframes(3.0)]
+        self.assertTrue(min(inner) < -20 and max(inner) > 35)
+        frames = bird.keyframes(3.0)
+        self.assertEqual(frames[0][1], frames[-1][1])                  # 되풀이할 때 날개가 튀지 않게
+        self.assertEqual([t for t, _ in frames], sorted(t for t, _ in frames))
+        ET.fromstring(bird.collada(3.0).split("?>", 1)[1])
+
+    def test_birds_are_scored_and_fly_a_closed_circle(self):
         config = json.loads(make_air_world.CONFIG.read_text(encoding="utf-8"))
-        self.assertEqual({t["model"] for t in config["targets"] if t["group"] == "bird"}, set(bird.WINGS))
+        birds = [t for t in config["targets"] if t["group"] == "bird"]
+        self.assertEqual({t["model"] for t in birds}, {"bird"})
+        with tempfile.TemporaryDirectory() as d:
+            for t in make_air_world.place_targets({**config, "targets": birds}, 20):
+                actor = ET.fromstring(bird.actor_xml(t, Path(d)))
+                self.assertTrue(Path(actor.findtext("skin/filename").removeprefix("file://")).is_file())
+                self.assertEqual(actor.findtext("plugin/label"), str(t["label"]))
+                poses = [[float(v) for v in p.text.split()] for p in actor.iter("pose")]
+                self.assertAlmostEqual(math.dist(poses[0][:3], poses[-1][:3]), 0, places=2)
+                self.assertAlmostEqual(math.hypot(poses[5][0] - t["center"][0], poses[5][1] - t["center"][1]), t["radius"], places=2)
 
     def test_scenery_leaves_target_area_open_and_is_repeatable(self):
         config, world, _ = self.build(20)

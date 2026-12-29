@@ -168,12 +168,14 @@ def build_targets(config: dict, models_dir: Path, scheme: str) -> tuple[list[str
         straight = t.get("start") is not None      # start 와 heading_deg 가 있으면 직선, 없으면 원 궤도
         if not straight and (t["radius"] <= 0 or t["speed"] < 0):
             raise SystemExit(f"radius 는 0보다 크고 speed 는 0 이상이어야 합니다: {t['name']}")
-        if t["model"] not in cache:
-            cache[t["model"]] = (bird.visuals(t["model"]) if t["model"] in bird.WINGS
-                                 else aircraft.collect_visuals(models_dir, t["model"]))
+        if t["model"] == "bird":
+            if straight or t["speed"] <= 0:
+                raise SystemExit(f"새는 원 궤도(center, radius, speed)로만 날 수 있습니다: {t['name']}")
+        elif t["model"] not in cache:
+            cache[t["model"]] = aircraft.collect_visuals(models_dir, t["model"])
             if not cache[t["model"]]:
                 raise SystemExit(f"기체 모델에 보이는 부분이 없습니다: {t['model']}")
-        # 고정익과 VTOL, 새는 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
+        # 고정익과 VTOL 은 선회할 때 기울고, 멀티콥터는 수평을 유지한다 (bank 로 직접 지정할 수도 있다)
         if straight:
             pose, linear, angular = aircraft.line(tuple(t["start"]), t["heading_deg"], t["altitude"], t["speed"])
             motion = {"type": "line", "start": list(t["start"]), "heading_deg": t["heading_deg"],
@@ -185,7 +187,8 @@ def build_targets(config: dict, models_dir: Path, scheme: str) -> tuple[list[str
             motion = {"type": "orbit", "center": list(t["center"]), "radius": t["radius"], "altitude": t["altitude"],
                       "speed": t["speed"], "start_deg": t.get("start_deg", 0),
                       "clockwise": bool(t.get("clockwise", False))}
-        models.append(aircraft.flying_model_xml(t["name"], cache[t["model"]], pose, linear, angular,
+        models.append(bird.actor_xml(t) if t["model"] == "bird" else
+                      aircraft.flying_model_xml(t["name"], cache[t["model"]], pose, linear, angular,
                                                 label, float(t.get("scale", 1.0))))
         group = merge.get(t["group"], t["group"])
         if group not in groups:
