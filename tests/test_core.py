@@ -43,7 +43,7 @@ class EventRules(unittest.TestCase):
                 dets.append(det(4, "person", 0.65 if f == 7 else 0.3))        # 한 번만 강함
             if f in (30, 31, 32):
                 dets.append(det(5, "bus", 0.9))                               # 강하지만 너무 짧음
-            closed += agg.update(f, f * 0.2, dets, payload_fn=lambda d, f=f: ("img", f))
+            closed += agg.update(f, f / 15, dets, payload_fn=lambda d, f=f: ("img", f))
             alerts += agg.take_alerts()
         closed += agg.update(60, 12.0, [])
         closed += agg.flush()
@@ -65,17 +65,26 @@ class EventRules(unittest.TestCase):
     def test_alert_fires_early_and_once(self):
         by_track, alerts, _ = self.run_sequence()
         alerted = {a["track_id"]: a for a in alerts}
-        # 5프레임(기본 min_frames) 이상 추적된 물체만 알림이 나간다
+        # 1초 안에 10번 잡힌 물체만 알림이 나간다 (초당 15장)
         self.assertEqual(set(alerted), {1, 2, 4})
         self.assertEqual(len(alerts), 3)
         self.assertEqual(alerted[1]["level"], "confirmed")
         self.assertEqual(alerted[2]["level"], "review")
-        self.assertEqual(alerted[1]["frame"], 4)                     # 5번째 프레임에서 바로
-        self.assertAlmostEqual(alerted[1]["seconds_since_first_seen"], 0.8)
+        self.assertEqual(alerted[1]["frame"], 9)                     # 10번째 프레임에서 바로
+        self.assertAlmostEqual(alerted[1]["seconds_since_first_seen"], 0.6)
         # 알림은 이벤트가 닫히기 한참 전에 나간다
         self.assertLess(alerted[1]["sim_time"], by_track[1]["last_sim_time"])
         self.assertEqual(by_track[1]["alert_id"], alerted[1]["alert_id"])
         self.assertIsNone(by_track[3]["alert_id"])
+
+    def test_no_alert_when_hits_are_spread_out(self):
+        agg = TrackAggregator()
+        for f in range(20):                                          # 1초에 한 번씩 20초
+            agg.update(f, f * 1.0, [det(1, "car", 0.9)])
+        self.assertEqual(agg.take_alerts(), [])
+        for f in range(20, 30):                                      # 이어서 1초 안에 10번
+            agg.update(f, 19 + (f - 19) / 15, [det(1, "car", 0.9)])
+        self.assertEqual(len(agg.take_alerts()), 1)
 
     def test_truth_votes(self):
         agg = TrackAggregator(Rules())
@@ -270,6 +279,32 @@ class Tools(unittest.TestCase):
             lines = (Path(tmp) / "labels" / "train" / "run1_000001.txt").read_text().splitlines()
             self.assertEqual(len(lines), 1)
             self.assertAlmostEqual(float(lines[0].split()[3]), 30 / 1280, places=5)
+
+
+class WideTrackerTest(unittest.TestCase):
+    def ids(self, box_grow):
+        try:
+            import numpy as np
+            import yaml
+            from ultralytics.engine.results import Boxes
+            from tracking import WideBOTSORT
+        except ImportError as e:
+            self.skipTest(str(e))
+        cfg = yaml.safe_load((REPO / "config" / "tracker.yaml").read_text(encoding="utf-8"))
+        tracker = WideBOTSORT(types.SimpleNamespace(**{**cfg, "box_grow": box_grow, "gmc_method": "none"}))
+        found = []
+        for f in range(20):                                          # 20px 물체가 한 장에 16px 씩 이동
+            x = 100 + 16 * f
+            seen = [[x, 50, x + 20, 70, 0.8, 0]] if f else np.zeros((0, 6))   # 첫 장면에는 없다
+            boxes = Boxes(np.array(seen, dtype=np.float32), (480, 960))
+            found += [int(row[4]) for row in tracker.update(boxes, None)]
+        return found
+
+    def test_small_fast_object_keeps_one_id(self):
+        self.assertLessEqual(len(self.ids(1.0)), 1)                  # 키우지 않으면 이어지지 않는다
+        kept = self.ids(3.0)
+        self.assertGreaterEqual(len(kept), 18)
+        self.assertEqual(len(set(kept)), 1)
 
 
 if __name__ == "__main__":

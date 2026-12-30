@@ -6,7 +6,7 @@
   - confirmed : 확정 (초록)
   - review    : 담당자 검토 필요 (주황) - 이유는 events.jsonl 의 reasons 참고
   - noise     : 잠깐 스친 약한 탐지 (전달 대상 아님)
-이벤트는 물체가 사라진 뒤에 닫히므로, 그 전에 물체가 몇 프레임 연속 추적되는 즉시 '알림'을 먼저 낸다.
+이벤트는 물체가 사라진 뒤에 닫히므로, 그 전에 물체가 1초 안에 10번 잡히는 즉시 '알림'을 먼저 낸다.
 
 시뮬레이션에 정답 센서가 켜져 있으면(기본) 탐지 결과를 정답과 비교해 채점도 한다.
   - 정탐: 정답 물체를 맞게 탐지 / 미탐: 보이는데 못 잡음 / 오탐: 정답에 없는 것을 탐지
@@ -197,6 +197,9 @@ def main() -> None:
     args = ap.parse_args()
 
     from ultralytics import YOLO  # 무거운 import 는 인자 확인 뒤에
+
+    import tracking
+    tracking.install()
 
     by_label, class_group = load_objects()
     model = YOLO(args.model)

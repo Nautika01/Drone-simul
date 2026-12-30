@@ -1,13 +1,16 @@
-# 추적기 설정. Ultralytics 8.4 의 botsort.yaml 에서 두 값만 바꿨다.
-#   match_thresh 0.8 -> 0.95, fuse_score true -> false
+# 추적기 설정. Ultralytics 8.4 의 botsort.yaml 에서 세 값을 바꾸고 하나를 더했다.
+#   match_thresh 0.8 -> 0.95, fuse_score true -> false, track_buffer 30 -> 90
+# box_grow 는 우리가 더한 값이다. 겹침을 잴 때만 상자를 이 배율로 키운다 (src/tracking.py. 1이면 끔).
 # 작고 빠른 표적은 앞 프레임과 상자가 조금만 겹쳐서, 기본값으로는 이어지지 않고 버려진다.
 # 시뮬 녹화(15장/초)에서 맞힌 탐지 중 추적까지 이어진 비율이 58% -> 93% 로 올랐다. 5장/초로는 9% -> 48%.
+# track_buffer 는 초가 아니라 장 수다. 90이면 15장/초에서 6초 동안 안 보여도 번호를 기억한다 (이벤트 종료 --timeout 6초와 같음).
 tracker_type: botsort
 track_high_thresh: 0.25
 track_low_thresh: 0.1
 new_track_thresh: 0.25
-track_buffer: 30
+track_buffer: 90
 match_thresh: 0.95
+box_grow: 3.0
 fuse_score: false
 gmc_method: sparseOptFlow
 proximity_thresh: 0.5

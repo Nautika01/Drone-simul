@@ -3,8 +3,8 @@
 추적기가 붙여준 track_id 를 기준으로 같은 물체의 탐지를 모았다가,
 그 물체가 일정 시간 안 보이면 이벤트를 닫으면서 상태를 정한다.
 
-이벤트는 물체가 사라진 뒤에야 닫히므로, 그것만으로는 알림이 늦다. 그래서 물체가 min_frames 번
-연속 추적되는 순간 '알림(alert)'을 먼저 낸다. 알림은 "지금 이런 것이 보인다"는 빠른 통지이고,
+이벤트는 물체가 사라진 뒤에야 닫히므로, 그것만으로는 알림이 늦다. 그래서 물체가 alert_window 초
+안에 alert_hits 번 잡히는 순간 '알림(alert)'을 먼저 낸다. 알림은 "지금 이런 것이 보인다"는 빠른 통지이고,
 이벤트는 관측이 끝난 뒤의 최종 정리다.
 
   confirmed : 충분히 오래, 높은 신뢰도로, 한 가지 클래스로 관측됨
@@ -33,6 +33,8 @@ class Rules:
     strong_ratio: float = 0.30     # 강한 탐지 프레임 비율이 이보다 낮으면 unstable_confidence
     conflict_share: float = 0.25   # 2순위 클래스 비율이 이 이상이면 class_conflict
     timeout: float = 6.0           # 이 시간(시뮬 초) 동안 안 보이면 이벤트 종료
+    alert_hits: int = 10           # alert_window 초 안에 이만큼 잡히면 알림
+    alert_window: float = 1.0
 
 
 @dataclass
@@ -50,6 +52,7 @@ class _Track:
     votes: Counter = field(default_factory=Counter)
     truth: Counter = field(default_factory=Counter)  # 정답 비교 결과(있을 때만)
     fp_kinds: Counter = field(default_factory=Counter)
+    recent: list = field(default_factory=list)  # 최근 alert_window 초 안에 잡힌 시각
     alert_id: int | None = None
     alert_t: float | None = None
     payload: object = None  # 최고 신뢰도 순간에 호출자가 맡긴 데이터(예: 이미지)
@@ -105,7 +108,8 @@ class TrackAggregator:
                 tr.best_box = list(det["box"])
                 if payload_fn is not None:
                     tr.payload = payload_fn(det)
-            if tr.frames == self.rules.min_frames and tr.alert_id is None:
+            tr.recent = [t for t in tr.recent if sim_t - t < self.rules.alert_window] + [sim_t]
+            if len(tr.recent) >= self.rules.alert_hits and tr.alert_id is None:
                 self._alerts.append(self._alert(tr, frame, sim_t, det, payload_fn))
 
         for tid in [t for t, tr in self._tracks.items() if sim_t - tr.last_t > self.rules.timeout]:
