@@ -323,7 +323,7 @@ class AirWorld(unittest.TestCase):
         self.assertEqual(make_air_world.buried_targets(targets, data), [])
         for t in targets:
             for p in points:
-                self.assertGreater(t["radius"] - math.dist((p["east"], p["north"]), t["center"]), 5.0, t["name"])
+                self.assertGreater(abs(t["radius"] - math.dist((p["east"], p["north"]), t["center"])), 5.0, t["name"])
 
     def test_moving_route_stays_away_from_targets(self):
         from fly_route import build_waypoints

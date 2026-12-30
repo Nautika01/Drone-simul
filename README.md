@@ -606,7 +606,7 @@ python3 src/detect.py --model models/aircraft_2class/weights/best.pt --fly world
 
 **표적 수 줄이기.** 화면을 보거나 추적·따라가기를 시험할 때는 몇 개만 띄우는 편이 알아보기 쉽다: `ONLY=quad_far,plane_mid,vtol_high,bird_near bash scripts/run_air.sh`
 
-**사방을 둘러보기.** `AROUND=1` 이면 표적 5개(회전익 2, 비행기 1, 새 2)가 우리 드론 둘레를 돈다. 드론은 45도씩 돌며 사방을 본다.
+**사방을 둘러보기.** `AROUND=1` 이면 표적 7개(회전익 2, 고정익 3, 새 2)가 우리 드론 둘레를 날아다닌다. 드론은 45도씩 돌며 사방을 본다.
 
 ```bash
 AROUND=1 bash scripts/run_air.sh                                                          # 탭 1

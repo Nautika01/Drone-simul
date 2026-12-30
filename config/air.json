@@ -1,5 +1,5 @@
 {
-  "_설명": "드론 시점 월드. 우리 드론은 원점에서 이륙해 정해진 고도에 떠서 heading_deg 방향을 본다 (0=동쪽, 90=북쪽, 180=서쪽). 표적의 center 와 start_deg 는 앞을 +X 로 놓고 적으며, heading_deg 만큼 함께 돌아간다. 180 은 서울광장에서 덕수궁 쪽으로, 표적이 나는 곳에 높은 건물이 없다. targets 는 sky.json 과 같은 형식이지만 고도 대신 height 를 쓴다: 우리 드론보다 몇 m 위(+)/아래(-)인지. 우리 고도를 바꿔도 표적이 카메라 앞에 남게 하기 위한 것이다. center 는 원의 중심 [x, y] (m), scale 은 크기 배율, label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함). 새(model 이 bird)는 scripts/bird.py 가 만들고, flap_hz 는 1초에 날갯짓하는 횟수다. around 는 AROUND=1 일 때 targets 대신 쓰는 표적으로, 우리 드론 둘레를 돈다.",
+  "_설명": "드론 시점 월드. 우리 드론은 원점에서 이륙해 정해진 고도에 떠서 heading_deg 방향을 본다 (0=동쪽, 90=북쪽, 180=서쪽). 표적의 center 와 start_deg 는 앞을 +X 로 놓고 적으며, heading_deg 만큼 함께 돌아간다. 180 은 서울광장에서 덕수궁 쪽으로, 표적이 나는 곳에 높은 건물이 없다. targets 는 sky.json 과 같은 형식이지만 고도 대신 height 를 쓴다: 우리 드론보다 몇 m 위(+)/아래(-)인지. 우리 고도를 바꿔도 표적이 카메라 앞에 남게 하기 위한 것이다. center 는 원의 중심 [x, y] (m), scale 은 크기 배율, label 은 정답 센서가 구분하는 번호(1~255, 서로 달라야 함). 새(model 이 bird)는 scripts/bird.py 가 만들고, flap_hz 는 1초에 날갯짓하는 횟수다. around 는 AROUND=1 일 때 targets 대신 쓰는 표적으로, 우리 드론 둘레를 돈다. plane_pass 와 plane_pass2 는 원의 중심이 옆에 있어, 다가오고 멀어지고 옆으로 지나가는 모습이 모두 보인다.",
   "heading_deg": 180,
   "groups": {
     "fixed_wing": ["fixed_wing", "airplane"],
@@ -23,6 +23,8 @@
     {"name": "quad_in",    "model": "x500",           "group": "multirotor", "label": 31, "scale": 1.0, "center": [0, 0],    "radius": 14, "height": 3,  "speed": 4,  "start_deg": 0},
     {"name": "quad_out",   "model": "x500",           "group": "multirotor", "label": 32, "scale": 1.5, "center": [0, 0],    "radius": 27, "height": -3, "speed": 6,  "start_deg": 150, "clockwise": true},
     {"name": "plane_out",  "model": "rc_cessna",      "group": "fixed_wing", "label": 41, "scale": 2.0, "center": [0, 0],    "radius": 38, "height": 9,  "speed": 13, "start_deg": 60},
+    {"name": "plane_pass", "model": "rc_cessna",      "group": "fixed_wing", "label": 42, "scale": 2.0, "center": [36, 0],   "radius": 22, "height": 6,  "speed": 13, "start_deg": 0},
+    {"name": "plane_pass2", "model": "advanced_plane", "group": "fixed_wing", "label": 43, "scale": 2.5, "center": [-36, 0],  "radius": 22, "height": 12, "speed": 13, "start_deg": 90, "clockwise": true},
     {"name": "bird_in",    "model": "bird",           "group": "bird",       "label": 61, "scale": 1.0, "center": [0, 0],    "radius": 12, "height": 6,  "speed": 7,  "start_deg": 230, "flap_hz": 3.2},
     {"name": "bird_out",   "model": "bird",           "group": "bird",       "label": 62, "scale": 1.0, "center": [0, 0],    "radius": 20, "height": 1,  "speed": 8,  "start_deg": 300, "clockwise": true, "flap_hz": 2.8}
   ],
